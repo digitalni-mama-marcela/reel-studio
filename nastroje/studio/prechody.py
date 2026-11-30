@@ -28,6 +28,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .nativni import zapis_obrazek
+
 SIRKA, VYSKA, FPS = 1080, 1920, 30
 GAMMA = 2.2
 OKNO_BODU = 48            # okno (px) pro hledání hladké plochy
@@ -458,7 +460,7 @@ def prulety(zaklad_mp4, vystup_mp4, strihy, maska=None, body=None, pul=9, hloubk
             prechod = spocitej_prechod(snimky_a, snimky_b, bod_a, bod_b, hloubka, strmost, naklon, hlaseni)
             vzor = "prulet-%d-%%03d.png" % strih
             for j, sn in enumerate(prechod):
-                cv2.imwrite(str(slozka / (vzor % j)), cv2.cvtColor(sn, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_PNG_COMPRESSION, 1])
+                zapis_obrazek(slozka / (vzor % j), cv2.cvtColor(sn, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_PNG_COMPRESSION, 1])
             useky.append((od, 2 * p, slozka / vzor))
             prechody.append({"strih": strih, "bod_a": bod_a, "bod_b": bod_b, "pul": p})
         vystup.parent.mkdir(parents=True, exist_ok=True)
@@ -501,5 +503,5 @@ def kontaktni_list(snimky, cesta, sloupcu=6, sirka=180):
         r, c = divmod(j, sloupcu)
         list_[r * vyska:(r + 1) * vyska, c * sirka:(c + 1) * sirka] = cv2.resize(sn, (sirka, vyska), interpolation=cv2.INTER_AREA)
     Path(cesta).parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(cesta), cv2.cvtColor(list_, cv2.COLOR_RGB2BGR))
+    zapis_obrazek(cesta, cv2.cvtColor(list_, cv2.COLOR_RGB2BGR))
     return str(cesta)

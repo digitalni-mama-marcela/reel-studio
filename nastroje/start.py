@@ -493,6 +493,7 @@ def prostredi():
         env.setdefault("HF_HUB_DISABLE_XET", "1")
     env["PYTHONPATH"] = str(TADY) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"                                   # soubory i výstup ffmpegu v UTF-8 (jména s háčky, např. C:\Users\Verča)
     env["REEL_STUDIO_DATA"] = str(data)
     if (slozka_ukazek() / ".hotovo").is_file():
         env["REEL_STUDIO_UKAZKY"] = str(slozka_ukazek())

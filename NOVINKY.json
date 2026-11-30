@@ -6,5 +6,6 @@
   "0.4.202611301019": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
   "0.4.202611301023": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
   "0.4.202611301027": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
-  "0.4.202611301759": "Zkouška: celý reel a všechny efekty v cestě s diakritikou (neopravený stav, má selhat)"
+  "0.4.202611301759": "Zkouška: celý reel a všechny efekty v cestě s diakritikou (neopravený stav, má selhat)",
+  "0.4.202611301803": "Oprava: uživatelská složka s háčkem (např. C:\\Users\\Verča) už nerozbije hledání obličeje, model masky ani snímky průletu"
 }

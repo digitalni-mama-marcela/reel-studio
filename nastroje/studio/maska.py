@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from .cesty import koren_balicku
+from .nativni import model_bajty
 
 MODEL = koren_balicku() / "modely" / "selfie_segmenter.tflite"
 VELIKOST_MODELU_B = 249537                # OVĚŘENO 19. 10. 2026 (karta modelu, stažený soubor)
@@ -63,7 +64,7 @@ def nacti_model():
         raise RuntimeError(chyba)
     from ai_edge_litert.interpreter import Interpreter
     vlaken = max(1, min(4, os.cpu_count() or 1))
-    it = Interpreter(model_path=str(MODEL), num_threads=vlaken)
+    it = Interpreter(model_content=model_bajty(MODEL), num_threads=vlaken)     # obsah, ne cesta (diakritika ve Windows)
     it.allocate_tensors()
     vstup, vystup = it.get_input_details()[0], it.get_output_details()[0]
     tvar = [int(x) for x in vstup["shape"]]

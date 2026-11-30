@@ -42,9 +42,9 @@ def snimky_sedive(klip, fps=2.0, sirka=480):
 
 def zmer_polohu(klip, fps=2.0):
     """Najde obličej v řídce vybraných snímcích. Souřadnice jsou přepočtené na 1080x1920."""
-    import cv2
+    from .nativni import kaskada_obliceje
 
-    kaskada = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    kaskada = kaskada_obliceje()
     snimky, sirka, vyska = snimky_sedive(klip, fps)
     mierka = SIRKA / sirka
     vzorky = []
