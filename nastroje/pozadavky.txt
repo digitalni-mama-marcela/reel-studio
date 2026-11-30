@@ -4,7 +4,8 @@ faster-whisper==1.2.1
 # Proto je na Windows verze 4.7.2, která prošla u nás zkouškou přepisu. Jinde 4.8.3.
 ctranslate2==4.7.2; sys_platform == "win32"
 ctranslate2==4.8.3; sys_platform != "win32"
-av==19.0.1
+# av 19.0.1 autor stáhl z PyPI (poškození paměti při čtení zvuku), oprava je 19.0.2 (stejná sestavení pro Mac a Windows).
+av==19.0.2
 opencv-python-headless==4.11.0.86
 pillow==12.3.0
 numpy==2.5.4
