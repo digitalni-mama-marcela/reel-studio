@@ -69,6 +69,8 @@ jobs:
         run: |
           $STUDIO priprava | tee priprava.txt
           grep -q "Příprava prostředí: hotovo" priprava.txt
+          # zkouška skutečných funkcí (obličej, obrázky, písma, ffmpeg, maska): knihovny jdou načíst i tehdy, když první práce se souborem spadne
+          grep -q "Zkouška funkcí: vše v pořádku" priprava.txt
 
       - name: 2b Model prepisu na pozadi
         run: |
@@ -182,6 +184,25 @@ jobs:
             -show_entries stream=pix_fmt,color_transfer -of csv=p=0 "$R/PRACOVNI/klip-1/video-pripravene.mp4" | tee hdr-vysledek.txt
           grep -q "yuv420p,bt709" hdr-vysledek.txt
 
+      - name: 8b iPhone se zvukem pozdeji nez obraz a druhou zvukovou stopou
+        run: |
+          # iPhone: video z Fotek má zvuk, který začíná až 0,7 s po obrazu, a nové iPhony mají druhou (prostorovou) zvukovou stopu
+          # s příznakem výchozí. Slova se musí časovat podle hodin souboru (první slovo po 0,7 s) a ffmpeg nesmí spadnout na druhé stopě.
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          DATA=$($STUDIO kde | grep '^Prostředí a modely:' | cut -d' ' -f4- | tr -d '\r')
+          if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
+          "$FF" -y -v error -i "$VIDEO" -vn -c:a pcm_s16le "$RUNNER_TEMP/rec.wav"
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=10" -itsoffset 0.7 -i "$RUNNER_TEMP/rec.wav" \
+            -f lavfi -i "sine=frequency=300:duration=10,aformat=channel_layouts=5.1" \
+            -map 0:v -map 1:a -map 2:a -disposition:a:0 0 -disposition:a:1 default \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "iPhone zvuk" | tee zaloz-zvuk.txt
+          R2=$(tail -1 zaloz-zvuk.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO kontrola-videa --reel "$R2"
+          $STUDIO prepis --reel "$R2"
+          "$PY" -c "import json,sys; d=json.load(open(sys.argv[1]+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8')); p=d['vety'][0]['slova'][0]['start']; print('první slovo začíná v',p,'s'); sys.exit(0 if p>=0.6 else 1)" "$R2"
+
       # Jen na zkušebních větvích (main zůstává rychlá): každý efekt a styl z knihovny do hotového videa, snímky v artefaktu.
       - name: 9 Vsechny efekty a styly z knihovny
         if: startsWith(github.ref_name, 'zkouska-')
@@ -260,6 +281,8 @@ jobs:
           # sada A má projít, na zálohu B se jde jen kvůli blokaci
           if grep -q "sada B" priprava.txt; then echo "přešlo se na sadu B"; exit 1; fi
           grep -q "Knihovny studia jdou načíst" priprava.txt
+          # zkouška skutečných funkcí (obličej, obrázky, písma, ffmpeg, maska) v cestě s diakritikou musí projít
+          grep -q "Zkouška funkcí: vše v pořádku" priprava.txt
           test -f "$DATA/venv/Scripts/python.exe"
           # uv ani vlastní Python od uv se do složky studia nedostaly
           test ! -e "$DATA/uv/uv.exe"
@@ -305,6 +328,25 @@ jobs:
           $STUDIO model --stav | tee model-stav.txt
           grep -q "STATUS model turbo: hotovo" model-stav.txt
           echo "R=$R" >> "$GITHUB_ENV"
+
+      - name: 5b iPhone se zvukem pozdeji nez obraz a druhou zvukovou stopou
+        run: |
+          # iPhone: video z Fotek má zvuk, který začíná až 0,7 s po obrazu, a nové iPhony mají druhou (prostorovou) zvukovou stopu
+          # s příznakem výchozí. Slova se musí časovat podle hodin souboru (první slovo po 0,7 s) a ffmpeg nesmí spadnout na druhé stopě.
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          DATA=$($STUDIO kde | grep '^Prostředí a modely:' | cut -d' ' -f4- | tr -d '\r')
+          if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
+          "$FF" -y -v error -i "$RUNNER_TEMP/Moje video ěščř.mp4" -vn -c:a pcm_s16le "$RUNNER_TEMP/rec.wav"
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=10" -itsoffset 0.7 -i "$RUNNER_TEMP/rec.wav" \
+            -f lavfi -i "sine=frequency=300:duration=10,aformat=channel_layouts=5.1" \
+            -map 0:v -map 1:a -map 2:a -disposition:a:0 0 -disposition:a:1 default \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "iPhone zvuk" | tee zaloz-zvuk.txt
+          R2=$(tail -1 zaloz-zvuk.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO kontrola-videa --reel "$R2"
+          $STUDIO prepis --reel "$R2"
+          "$PY" -c "import json,sys; d=json.load(open(sys.argv[1]+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8')); p=d['vety'][0]['slova'][0]['start']; print('první slovo začíná v',p,'s'); sys.exit(0 if p>=0.6 else 1)" "$R2"
 
       - name: 6 Cely reel s diakritikou v ceste (navrh, plan, vzhled s hledanim obliceje)
         run: |

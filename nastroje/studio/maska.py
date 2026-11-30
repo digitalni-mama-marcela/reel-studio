@@ -23,6 +23,7 @@ import numpy as np
 
 from .cesty import koren_balicku
 from .nativni import model_bajty
+from .nahrad import nahrad
 
 MODEL = koren_balicku() / "modely" / "selfie_segmenter.tflite"
 VELIKOST_MODELU_B = 249537                # OVĚŘENO 19. 10. 2026 (karta modelu, stažený soubor)
@@ -228,7 +229,7 @@ class Maska:
                 raise RuntimeError("Hlavička cache masky má jinou délku, než se čekalo (%d snímků)." % zapsano)
         if self.cache.exists():
             self.cache.unlink()
-        docasny.replace(self.cache)
+        nahrad(docasny, self.cache)
         if hlaseni:
             hlaseni("Maska osoby: 100 %% (%d snímků), uloženo do %s" % (zapsano, self.cache.name))
         self._data = np.load(str(self.cache), mmap_mode="r")

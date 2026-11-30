@@ -60,7 +60,7 @@ def _ffprobe_video(video):
            "stream=nb_frames,nb_read_packets,width,height,r_frame_rate,color_range,color_space,pix_fmt",
            "-of", "json", str(video)]
     try:
-        p = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        p = subprocess.run(cmd, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError:
         raise RuntimeError("Nenašel jsem ffprobe, nainstaluj ffmpeg (na Macu brew install ffmpeg).")
     except subprocess.CalledProcessError:

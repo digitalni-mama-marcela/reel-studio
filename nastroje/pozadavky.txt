@@ -1,6 +1,9 @@
 # Knihovny studia. Verze ověřené na iMacu M4 14. 10. 2026 (Python 3.12.15).
 faster-whisper==1.2.1
-ctranslate2==4.8.3
+# ctranslate2 4.8.x na Windows na některých procesorech Intel padá hned při načtení modelu (hlášeno u jiného kurzu, NEOVĚŘENO u nás: na serveru GitHubu se to nepoznalo).
+# Proto je na Windows verze 4.7.2, která prošla u nás zkouškou přepisu. Jinde 4.8.3.
+ctranslate2==4.7.2; sys_platform == "win32"
+ctranslate2==4.8.3; sys_platform != "win32"
 av==19.0.1
 opencv-python-headless==4.11.0.86
 pillow==12.3.0

@@ -13,6 +13,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .nahrad import nahrad
+
 STRANKA = r"""<!doctype html>
 <html lang="cs">
 <head>
@@ -414,10 +416,10 @@ def uloz_upravy(soubor, u):
     if soubor.exists():
         zaloha = soubor.with_name("upravy-%d.json" % int(time.time()))
         if not zaloha.exists():
-            os.replace(str(soubor), str(zaloha))
+            nahrad(soubor, zaloha)
     tmp = soubor.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(u, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(str(tmp), str(soubor))
+    nahrad(tmp, soubor)
 
 
 class Server(ThreadingHTTPServer):

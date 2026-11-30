@@ -40,6 +40,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -214,6 +215,100 @@ def pozadavky_soubor():
 def otisk_pozadavku():
     # Prostředí ze Smart App Control sady se po změně sady nebo cesty přestaví samo (jiná značka)
     return hashlib.sha256(pozadavky_soubor().read_bytes()).hexdigest()[:16] + ("-sac" if rezim_sac() else "")
+
+
+def _nahrad(zdroj, cil, cekani_s=8.0):
+    """os.replace, který na Windows chvíli počká, když čerstvý soubor drží antivirus nebo indexování (chyba 5 nebo 32).
+    Totéž dělá studio/nahrad.py, start.py ale musí být samostatný."""
+    konec = time.time() + cekani_s
+    pauza = 0.05
+    while True:
+        try:
+            os.replace(str(zdroj), str(cil))
+            return
+        except OSError as e:
+            if not (isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32, 33)) or time.time() >= konec:
+                raise
+            time.sleep(pauza)
+            pauza = min(pauza * 2, 1.0)
+
+
+class ZamekPripravy:
+    """Jedna příprava prostředí najednou. Když první instalace trvá déle, než Claude čeká na příkaz, Claude ji spustí
+    znovu a dvě instalace do stejné složky si prostředí rozbijí. Druhá tedy počká, až první skončí. Zámek je soubor
+    priprava.zamek, který živá příprava každých 10 s obnovuje; starší než minutu je opuštěný a převezme se."""
+
+    def __init__(self, cekani_s=1200, zije_s=60, krok_s=3.0):
+        self.cekani_s, self.zije_s, self.krok_s = cekani_s, zije_s, krok_s
+        self.cesta = None
+        self.vlastni = False
+        self._konec = threading.Event()
+
+    def __enter__(self):
+        self.cesta = slozka_dat() / "priprava.zamek"
+        try:
+            self.cesta.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return self
+        zacatek, vypsano = time.time(), False
+        while True:
+            try:
+                os.close(os.open(str(self.cesta), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                self.vlastni = True
+                break
+            except FileExistsError:
+                try:
+                    stari = time.time() - self.cesta.stat().st_mtime
+                except OSError:
+                    continue                       # zámek mezitím zmizel, zkusí se znovu
+                if stari > self.zije_s:
+                    try:
+                        self.cesta.unlink()        # opuštěný zámek po spadlé přípravě
+                    except OSError:
+                        pass
+                    continue
+                if time.time() - zacatek > self.cekani_s:
+                    break                          # čekání má konec: jede se i bez zámku, ať nic nevisí věčně
+                if not vypsano:
+                    print("⏳ Jiná příprava studia právě běží (první instalace trvá několik minut). Počkám, až skončí.",
+                          flush=True)
+                    vypsano = True
+                time.sleep(self.krok_s)
+            except OSError:
+                break                              # složku nejde zapsat: zámek se přeskočí, příprava si poradí sama
+        if self.vlastni:
+            threading.Thread(target=self._obnovuj, daemon=True).start()
+        return self
+
+    def _obnovuj(self):
+        while not self._konec.wait(10):
+            try:
+                os.utime(str(self.cesta))
+            except OSError:
+                pass
+
+    def __exit__(self, *_):
+        self._konec.set()
+        if self.vlastni:
+            try:
+                self.cesta.unlink()
+            except OSError:
+                pass
+        return False
+
+
+def drz_bdely():
+    """Počítač se při dlouhé práci (přepis, stahování modelu, render) neuspí. Bez toho se práce na notebooku, od kterého
+    zákaznice odešla, přeruší. Jen co se dá, nikdy nespadne a nic nevypisuje."""
+    try:
+        if JE_WINDOWS:
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)      # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+        elif platform.system() == "Darwin" and shutil.which("caffeinate"):
+            subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def spust_tiche(cmd, env=None, limit=None):
@@ -392,7 +487,7 @@ def stahni_ffmpeg(druh, zdroje=None, verze=None):
                 return False, "Ve staženém balíku chybí %s." % jmeno
             if not JE_WINDOWS:
                 zdroj.chmod(zdroj.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-            os.replace(str(zdroj), str(cil / jmeno))
+            _nahrad(zdroj, cil / jmeno)
     finally:
         shutil.rmtree(docasna, ignore_errors=True)
     if not ffmpeg_jede(*vlastni_ffmpeg()):
@@ -474,7 +569,7 @@ def priprav_ukazky(tise=False):
         archiv.unlink()
         (docasna / ".hotovo").write_text(UKAZKY["sha256"], encoding="utf-8")
         shutil.rmtree(cil, ignore_errors=True)
-        os.replace(str(docasna), str(cil))
+        _nahrad(docasna, cil)
         return True, "Ukázky knihovny stylů jsou připravené."
     except (OSError, zipfile.BadZipFile) as e:
         return False, "Ukázky knihovny se nepodařilo rozbalit (%s). Zkusím to příště znovu." % e
@@ -563,8 +658,41 @@ def zkus_knihovny(py):
     return False, "Knihovny studia nejdou načíst: %s.%s" % (posledni_radek(vystup), rada)
 
 
+# Návratové kódy procesu, který spadl uvnitř nativní knihovny (Windows: přístup do paměti, přetečení zásobníku, fail-fast;
+# Mac a Linux: signály SIGSEGV, SIGILL, SIGABRT, SIGBUS a jejich tvar přes shell)
+KODY_PADU_KNIHOVNY = {3221225477, 3221225725, 3221226505, -1073741819, -1073741571, -1073740791,
+                      -4, -6, -8, -11, 132, 134, 136, 138, 139}
+PREDPONA_FUNKCI = "ZKOUSKA-FUNKCI "
+SELHANE_FUNKCE = []      # poslední zkouška funkcí: [(zkouška, detail)], pro diagnostiku
+
+
+def zkus_funkce(py):
+    """Zkouška skutečných funkcí (studio/kontrola_funkci.py): najde se obličej, uloží obrázek a zakóduje video v cestě
+    s diakritikou, načte se písmo a model masky. Knihovny totiž jdou načíst, i když první skutečná práce se souborem
+    spadne. Vrátí (ok, zpráva). Nikdy nic nevypíná ani neblokuje, jen řekne, co nepůjde."""
+    SELHANE_FUNKCE.clear()
+    kod, vystup = spust_tiche([str(py), "-m", "studio.kontrola_funkci"], env=prostredi(), limit=300)
+    radek = next((r for r in reversed((vystup or "").splitlines()) if r.startswith(PREDPONA_FUNKCI)), None)
+    try:
+        vysledky = json.loads(radek[len(PREDPONA_FUNKCI):])
+    except (TypeError, ValueError):
+        SELHANE_FUNKCE.append(("zkouška funkcí se nespustila", posledni_radek(vystup)))
+        return False, "Zkouška funkcí se nespustila: %s." % posledni_radek(vystup)
+    for v in vysledky:
+        if not v.get("ok"):
+            SELHANE_FUNKCE.append((v.get("zkouska", "?"), v.get("detail", "")))
+    if not SELHANE_FUNKCE:
+        return True, "Zkouška funkcí: vše v pořádku (%s)." % ", ".join(v["zkouska"] for v in vysledky)
+    return False, "Zkouška funkcí: nepovedlo se %s." % "; ".join("%s (%s)" % (n, d[:160]) for n, d in SELHANE_FUNKCE)
+
+
 def priprav(tise=False):
-    """Prostředí + ffmpeg. Vrátí (python nebo None, [(ok, zpráva)], ok)."""
+    """Prostředí + ffmpeg. Vrátí (python nebo None, [(ok, zpráva)], ok). Jedna příprava najednou (ZamekPripravy)."""
+    with ZamekPripravy():
+        return _priprav(tise)
+
+
+def _priprav(tise=False):
     py, zprava, ok = priprav_venv(tise)
     zpravy = [(ok, zprava)]
     if not ok:
@@ -594,6 +722,7 @@ def zapis_diagnostiku(zpravy):
     radky = ["Diagnostika Claude Reel Studio (%s)" % time.strftime("%Y-%m-%d %H:%M"),
              "Verze: %s" % verze,
              "Systém: %s, %s" % (platform.platform(), platform.version()),
+             "Procesor: %s (%s)" % (platform.processor() or "neznámý", platform.machine()),
              "Smart App Control: %s" % sac,
              "Podepsaný Python ze spouštěče: %s" % (podepsany_python() or "ne"),
              "Python, který jede: %s (%s)" % (sys.executable, sys.version.split()[0]),
@@ -601,10 +730,12 @@ def zapis_diagnostiku(zpravy):
              "Chybí Visual C++ (msvcp140.dll): %s" % ("ano" if vc_runtime_chybi() else "ne"),
              "", "Zprávy přípravy:"]
     radky += ["%s %s" % ("OK " if o else "CHYBA", z) for o, z in zpravy]
+    if SELHANE_FUNKCE:
+        radky += ["", "Zkoušky funkcí, které selhaly:"] + ["%s: %s" % (n, d[:400]) for n, d in SELHANE_FUNKCE]
     if VADNE_KNIHOVNY:
         radky += ["", "Knihovny, které nejdou načíst:"] + ["%s: %s" % (m, t[:400]) for m, t in sorted(VADNE_KNIHOVNY.items())]
     try:
-        cil = slozka_dat() / "diagnostika-windows.txt"
+        cil = slozka_dat() / ("diagnostika-windows.txt" if (JE_WINDOWS or rezim_sac()) else "diagnostika.txt")
         cil.parent.mkdir(parents=True, exist_ok=True)
         cil.write_text("\n".join(radky) + "\n", encoding="utf-8")
         return cil
@@ -633,6 +764,13 @@ def priprava_krok():
         py, zpravy, ok = priprav()
         vypis_zpravy(zpravy)
     if ok:
+        f_ok, f_zprava = zkus_funkce(py)
+        print(("✅ " if f_ok else "⚠️ ") + f_zprava)
+        if not f_ok:
+            cil = zapis_diagnostiku(zpravy + [(False, f_zprava)])
+            print("⚠️ Některý krok reelu na tomhle počítači nejspíš spadne. Nic nevypínej a nic v zabezpečení neměň. "
+                  "Udělej: pošli Marcele soubor %s (údaje o počítači a o chybě, žádná videa); ostatní věci studia "
+                  "jedou dál." % (cil or "diagnostika ze složky prostředí studia"))
         u_ok, u_zprava = priprav_ukazky()
         print(("✅ " if u_ok else "ℹ️ ") + u_zprava)
         print("✅ Příprava prostředí: hotovo.")
@@ -740,6 +878,7 @@ def main(argv):
             TADY, slozka_dat(), najdi_uv() or "nenalezeno",
             ff if ff.exists() else (shutil.which("ffmpeg") or "nenalezeno")))
         return 0
+    drz_bdely()
     if argv[0] in ("kontrola", "aktualizace", "cink"):
         return spust_modul(argv[0], argv[1:])
     if argv[0] == "priprava":
@@ -756,7 +895,13 @@ def main(argv):
         if not u_ok:
             print("ℹ️ " + u_zprava, flush=True)
     cmd = [str(py), "-m", "studio"] + argv
-    return subprocess.call(cmd, env=prostredi())   # pracovní složka zůstává, relativní cesty zákaznice platí
+    kod = subprocess.call(cmd, env=prostredi())   # pracovní složka zůstává, relativní cesty zákaznice platí
+    if kod in KODY_PADU_KNIHOVNY:
+        cil = zapis_diagnostiku([(False, "Krok %s spadl uvnitř knihovny, kód %s." % (argv[0], kod))])
+        print("🔴 Krok %s spadl uvnitř knihovny (kód %s), ne kvůli tvému videu. Nic nevypínej a nic v zabezpečení neměň. "
+              "Udělej: spusť ten krok ještě jednou. Když to dopadne stejně, pošli Marcele soubor %s (jsou v něm údaje o "
+              "počítači, žádná videa)." % (argv[0], kod, cil or "diagnostika ze složky prostředí studia"))
+    return kod
 
 
 if __name__ == "__main__":

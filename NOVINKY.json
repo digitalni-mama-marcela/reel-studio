@@ -7,5 +7,6 @@
   "0.4.202611301023": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
   "0.4.202611301027": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
   "0.4.202611301759": "Zkouška: celý reel a všechny efekty v cestě s diakritikou (neopravený stav, má selhat)",
-  "0.4.202611301803": "Oprava: uživatelská složka s háčkem (např. C:\\Users\\Verča) už nerozbije hledání obličeje, model masky ani snímky průletu"
+  "0.4.202611301803": "Oprava: uživatelská složka s háčkem (např. C:\\Users\\Verča) už nerozbije hledání obličeje, model masky ani snímky průletu",
+  "0.4.202611301831": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows"
 }

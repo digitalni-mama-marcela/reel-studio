@@ -46,6 +46,10 @@ KODERY_H264 = ["libx264", "h264_videotoolbox", "h264_nvenc", "h264_mf"]
 TEXTOVE_FILTRY = ["drawtext", "subtitles", "ass"]
 
 
+# Plná cesta: v prostředí s krátkým PATH (/usr/bin:/bin) sysctl chybí a Mac s čipem M by se poznal jako Intel
+SYSCTL = "/usr/sbin/sysctl" if os.path.exists("/usr/sbin/sysctl") else "sysctl"
+
+
 def spust(prikaz, limit=20):
     """Spustí příkaz a vrátí (návratový kód, výstup). Když příkaz nejde spustit, vrátí (None, "")."""
     try:
@@ -99,11 +103,11 @@ def zjisti_pocitac():
                "cip": "", "pamet_gb": None, "apple_silicon": False}
     if system == "Darwin":
         pocitac["verze"] = platform.mac_ver()[0]
-        pocitac["cip"] = spust(["sysctl", "-n", "machdep.cpu.brand_string"])[1].strip()
-        pamet = spust(["sysctl", "-n", "hw.memsize"])[1].strip()
+        pocitac["cip"] = spust([SYSCTL, "-n", "machdep.cpu.brand_string"])[1].strip()
+        pamet = spust([SYSCTL, "-n", "hw.memsize"])[1].strip()
         if pamet.isdigit():
             pocitac["pamet_gb"] = round(int(pamet) / 1024 ** 3)
-        arm = spust(["sysctl", "-n", "hw.optional.arm64"])[1].strip() == "1"
+        arm = spust([SYSCTL, "-n", "hw.optional.arm64"])[1].strip() == "1"
         pocitac["apple_silicon"] = arm or pocitac["cip"].startswith("Apple")
     elif system == "Windows":
         pocitac["verze"] = platform.version()

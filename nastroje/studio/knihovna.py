@@ -32,6 +32,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import projekt
+from .nahrad import nahrad
 from .cesty import PISMA
 
 STRANKA = Path(__file__).resolve().parents[1] / "knihovna" / "index.html"
@@ -53,7 +54,7 @@ def zapis_bezpecne(cil, data):
             json.dump(data, f, ensure_ascii=False, indent=1)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, cil)
+        nahrad(tmp, cil)
     except BaseException:
         try:
             os.unlink(tmp)
