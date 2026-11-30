@@ -224,11 +224,20 @@ jobs:
           $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
           "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      # Studentka s háčkem v uživatelském jménu (C:\Users\Verča): data studia I samotný plugin (~/.claude/plugins/cache/...)
+      # leží v cestě s diakritikou. Nativní knihovny (OpenCV, TFLite) si takovou cestu na Windows neumí přečíst, proto
+      # se plugin zkopíruje do složky s diakritikou a spouští se odtud přes obal bez mezer v cestě.
       - name: Slozka studia s mezerami a diakritikou
         run: |
-          D="$USERPROFILE\\Složka Dana Maria Staňková\\.claude-reel-studio"
+          U="$USERPROFILE\\Složka Dana Maria Staňková"
+          D="$U\\.claude-reel-studio"
+          P="$U\\plugin"
+          mkdir -p "$(cygpath -u "$U")"
+          cp -r "$GITHUB_WORKSPACE" "$(cygpath -u "$P")"
+          printf '%s\n' '& "$env:PLUGIN_DIR\nastroje\spust.ps1" @args' 'exit $LASTEXITCODE' > "$RUNNER_TEMP/studio-obal.ps1"
+          echo "PLUGIN_DIR=$P" >> "$GITHUB_ENV"
           echo "REEL_STUDIO_DATA=$D" >> "$GITHUB_ENV"
-          echo "STUDIO=powershell -NoProfile -ExecutionPolicy Bypass -File $GITHUB_WORKSPACE/nastroje/spust.ps1" >> "$GITHUB_ENV"
+          echo "STUDIO=powershell -NoProfile -ExecutionPolicy Bypass -File $RUNNER_TEMP/studio-obal.ps1" >> "$GITHUB_ENV"
           echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
           echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
 
@@ -295,6 +304,24 @@ jobs:
           ls "$R/PRACOVNI" | head -20
           $STUDIO model --stav | tee model-stav.txt
           grep -q "STATUS model turbo: hotovo" model-stav.txt
+          echo "R=$R" >> "$GITHUB_ENV"
+
+      - name: 6 Cely reel s diakritikou v ceste (navrh, plan, vzhled s hledanim obliceje)
+        run: |
+          $STUDIO navrh --reel "$R"
+          $STUDIO nahled --reel "$R" --bez-editoru
+          $STUDIO plan --reel "$R"
+          $STUDIO vzhled --reel "$R" --plan --zoom
+          ls -la "$R/VYSTUP"
+          mkdir -p vysledky-sac && cp "$R"/VYSTUP/*.mp4 vysledky-sac/
+          ls vysledky-sac/*.mp4
+
+      # Jen na zkušebních větvích: každý efekt a styl z knihovny (maska za hlavou, průlet, písma) v cestě s diakritikou
+      - name: 7 Vsechny efekty a styly z knihovny (cesta s diakritikou)
+        if: startsWith(github.ref_name, 'zkouska-')
+        run: |
+          PY="$DATA/venv/Scripts/python.exe"
+          "$PY" "$GITHUB_WORKSPACE/.github/zkouska/vsechny_efekty.py" "$R" vysledky-sac/efekty $STUDIO
 
       - name: Ulozit vysledky
         if: always()
