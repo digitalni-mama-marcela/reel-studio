@@ -8,9 +8,14 @@ on:
   push:
     branches: ['zkouska-*']
   workflow_dispatch:
+    inputs:
+      jen_sac:
+        description: 'ano = jen úloha sac-windows (rychlá zkouška cesty pro Smart App Control)'
+        default: 'ne'
 
 jobs:
   zkouska:
+    if: ${{ github.event.inputs.jen_sac != 'ano' }}
     strategy:
       fail-fast: false
       matrix:
@@ -323,6 +328,17 @@ jobs:
           test "$k" -eq 0
           if grep -qi "cannot\|nelze\|exception\|error" hook-clm.txt; then echo "hook v omezeném režimu hlásí chybu"; exit 1; fi
 
+      - name: 6b Diagnostika omezeneho rezimu (jen kdyz 6 selhal)
+        if: failure()
+        run: |
+          D6="$(cygpath -u "$USERPROFILE\\Studio v omezeném režimu")"
+          ls -la "$D6" "$D6/python-podepsany" 2>&1 | head -40
+          echo "--- python-instalace.log (konec)"; tail -40 "$D6/python-instalace.log" 2>&1 || true
+          echo "--- podpis a spuštění z obyčejného PowerShellu"
+          powershell -NoProfile -Command "\$p = '$(cygpath -w "$D6")\\python-podepsany\\python.exe'; Test-Path \$p; (Get-AuthenticodeSignature \$p).Status; (Get-AuthenticodeSignature \$p).SignerCertificate.Subject; & \$p --version"
+          mkdir -p vysledky-sac
+          cp "$D6/python-instalace.log" vysledky-sac/python-instalace-clm.log 2>/dev/null || true
+
       - name: Ulozit vysledky
         if: always()
         run: |
@@ -340,6 +356,7 @@ jobs:
 
   # Instalace pluginu tak, jak ji dělá Claude u zákaznice, ale na počítači BEZ gitu (Marcela 20. 11. 2026).
   bez-gitu:
+    if: ${{ github.event.inputs.jen_sac != 'ano' }}
     strategy:
       fail-fast: false
       matrix:

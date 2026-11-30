@@ -181,8 +181,13 @@ function Install-SignedPython {
         Stop-Missing 'python' "the signed Python installer ended with code $($proc.ExitCode); log: ${log}. Send this output to Marcela. Do NOT turn Smart App Control off"
     }
     $py = Join-Path $SignedPyDir 'python.exe'
-    if (-not ((Test-PsfSigned $py) -and (Test-PyRuns $py))) {
-        Stop-Missing 'python' "the signed Python was installed but does not start; log: ${log}. Send this output to Marcela. Do NOT turn Smart App Control off"
+    $exists = Test-Path -LiteralPath $py -PathType Leaf
+    $sigOk = $false
+    $runs = $false
+    if ($exists) { $sigOk = Test-PsfSigned $py }
+    if ($sigOk) { $runs = Test-PyRuns $py }
+    if (-not $runs) {
+        Stop-Missing 'python' "the signed Python was installed but cannot be used (python.exe present: $exists, PSF signature valid: $sigOk, starts: $runs, installer code: $($proc.ExitCode)); log: ${log}. Send this output to Marcela. Do NOT turn Smart App Control off"
     }
     $script:SignedPy = $py
 }
