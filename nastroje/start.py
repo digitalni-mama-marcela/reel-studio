@@ -13,6 +13,14 @@ Co dělá:
      Nic se neinstaluje do systému a nechce to heslo ani práva správce.
   2. spustí krok studia: python -m studio <krok> ...  (kód je vedle tohoto souboru ve složce studio/)
 
+Windows se Smart App Control (Inteligentní řízení aplikací):
+  Ta ochrana pouští jen podepsané programy a ty, které zná cloud Microsoftu. Vlastní Python z uv a čerstvé verze
+  knihoven nezná, takže je zablokuje. Studio ji NIKDY nevypíná. Spouštěč spust.ps1 pak místo uv použije podepsaný
+  Python z python.org (jen pro jejího uživatele, bez hesla) a nastaví REEL_STUDIO_PODEPSANY_PYTHON. Tenhle soubor
+  v tom případě založí prostředí přes `python -m venv` a pip, z pozadavky-sac-a.txt (knihovny staré aspoň půl roku),
+  když ani ty Windows nepustí, z pozadavky-sac-b.txt (staré aspoň čtrnáct měsíců), a stahuje starší ffmpeg.
+  Když nic nepomůže, zapíše diagnostika-windows.txt, kterou zákaznice pošle Marcele.
+
 Kroky navíc (běží bez prostředí studia):
   priprava     připraví prostředí a ffmpeg, vyzkouší knihovny, vypíše zelenou nebo červenou
   kontrola     kontrola počítače (stejné parametry jako studio/kontrola_pocitace.py)
@@ -25,6 +33,7 @@ Kroky navíc (běží bez prostředí studia):
 Proměnná REEL_STUDIO_DATA přepíše složku s prostředím (pro zkoušky).
 """
 import hashlib
+import json
 import os
 import platform
 import shutil
@@ -68,6 +77,25 @@ FFMPEG_ZDROJE = {
          {"bin/ffmpeg.exe": "ffmpeg.exe", "bin/ffprobe.exe": "ffprobe.exe"}),
     ],
 }
+# Smart App Control: starší sestavení ffmpeg, která už vidělo hodně počítačů (cloud Microsoftu zná jejich otisk).
+# Stejný zdroj a kontrolní součty jako výše (součet dává GitHub u každé přílohy vydání, 9.0.2 se shoduje s tím
+# výše). Pořadí: nejdřív starší, nejnovější až nakonec. Jestli je Smart App Control pustí, NEOVĚŘENO (30. 11. 2026).
+FFMPEG_SAC_VERZE = [
+    ("8.1.1", "6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541"),   # vydáno 4. 5. 2026
+    ("8.0.1", "e2aaeaa0fdbc397d4794828086424d4aaa2102cef1fb6874f6ffd29c0b88b673"),   # vydáno 20. 11. 2025
+]
+
+
+def ffmpeg_sac_zdroje():
+    """[(verze, [(url, součet, soubory)])] pro Windows: starší sestavení, na konec to hlavní."""
+    vysledek = []
+    for verze, soucet in FFMPEG_SAC_VERZE:
+        url = "https://github.com/GyanD/codexffmpeg/releases/download/%s/ffmpeg-%s-essentials_build.zip" % (verze, verze)
+        vysledek.append((verze, [(url, soucet, {"bin/ffmpeg.exe": "ffmpeg.exe", "bin/ffprobe.exe": "ffprobe.exe"})]))
+    vysledek.append((FFMPEG_VERZE, FFMPEG_ZDROJE["windows-x64"]))
+    return vysledek
+
+
 # Ukázková videa knihovny stylů (Marcela 20. 11. 2026). Nejsou v pluginu, aby aktualizace zůstaly malé (ZIP pluginu
 # 2,5 MB). Stáhnou se jednou do složky studia; nová sada = nová "verze" tady, staré se nechají být.
 UKAZKY = {"verze": "1", "velikost": "asi 21 MB",
@@ -134,8 +162,58 @@ def uv_prostredi():
     return env
 
 
+PODEPSANY_PYTHON_ENV = "REEL_STUDIO_PODEPSANY_PYTHON"   # nastaví spust.ps1, když jede přes podepsaný Python
+SADY_SAC = ("a", "b")                                    # pozadavky-sac-a.txt (půl roku staré), -b (čtrnáct měsíců)
+KNIHOVNY_SAC = ["numpy", "PIL", "cv2", "av", "ctranslate2", "tokenizers", "onnxruntime", "faster_whisper"]
+KNIHOVNY_SAC_NEPOVINNE = ["ai_edge_litert"]              # text za hlavou: bez ní studio kreslí text před osobu
+ZKOUSKA_SAC = ("import importlib, json, sys\n"
+               "r = {}\n"
+               "for m in sys.argv[1:]:\n"
+               "    try:\n"
+               "        importlib.import_module(m)\n"
+               "    except Exception as e:\n"
+               "        r[m] = type(e).__name__ + ': ' + str(e)\n"
+               "print('ZKOUSKA-KNIHOVEN ' + json.dumps(r))")
+
+
+def podepsany_python():
+    """Cesta k podepsanému Pythonu z python.org, který zvolil spouštěč, nebo None (běžná cesta přes uv)."""
+    return os.environ.get(PODEPSANY_PYTHON_ENV) or None
+
+
+def rezim_sac():
+    return podepsany_python() is not None
+
+
+def sada_sac():
+    """Která sada knihoven se právě zkouší: 'a', nebo 'b' (záloha, když Windows zablokoval i sadu A)."""
+    try:
+        sada = (slozka_dat() / "sac-sada.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        return SADY_SAC[0]
+    return sada if sada in SADY_SAC else SADY_SAC[0]
+
+
+def dalsi_sada_sac():
+    """Další sada knihoven, nebo None, když už je zkoušená poslední."""
+    i = SADY_SAC.index(sada_sac())
+    return SADY_SAC[i + 1] if i + 1 < len(SADY_SAC) else None
+
+
+def zapis_sadu_sac(sada):
+    slozka_dat().mkdir(parents=True, exist_ok=True)
+    (slozka_dat() / "sac-sada.txt").write_text(sada, encoding="utf-8")
+
+
+def pozadavky_soubor():
+    if rezim_sac():
+        return TADY / ("pozadavky-sac-%s.txt" % sada_sac())
+    return POZADAVKY
+
+
 def otisk_pozadavku():
-    return hashlib.sha256(POZADAVKY.read_bytes()).hexdigest()[:16]
+    # Prostředí ze Smart App Control sady se po změně sady nebo cesty přestaví samo (jiná značka)
+    return hashlib.sha256(pozadavky_soubor().read_bytes()).hexdigest()[:16] + ("-sac" if rezim_sac() else "")
 
 
 def spust_tiche(cmd, env=None, limit=None):
@@ -160,6 +238,8 @@ def priprav_venv(tise=False):
     py = python_ve_venv(venv)
     if py.exists() and znacka.exists() and znacka.read_text(encoding="utf-8").strip() == otisk_pozadavku():
         return py, "Prostředí studia je připravené (%s)." % data, True
+    if rezim_sac():
+        return priprav_venv_podepsany(py, venv, znacka, tise)
     uv = najdi_uv()
     if not uv:
         return None, "Chybí nástroj uv. Spouštěč (spust.sh nebo spust.ps1) si ho stáhne sám.", False
@@ -169,6 +249,31 @@ def priprav_venv(tise=False):
     env = uv_prostredi()
     kroky = [[uv, "venv", "--clear", "--python", PYTHON_VERZE, str(venv)],
              [uv, "pip", "install", "--python", str(py), "-r", str(POZADAVKY)]]
+    for cmd in kroky:
+        kod, vystup = spust_tiche(cmd, env=env)
+        if kod != 0:
+            return None, "Příprava prostředí selhala: %s" % posledni_radek(vystup), False
+    znacka.write_text(otisk_pozadavku(), encoding="utf-8")
+    return py, "Prostředí studia je připravené (%s)." % data, True
+
+
+def priprav_venv_podepsany(py, venv, znacka, tise=False):
+    """Smart App Control: prostředí z podepsaného Pythonu (python -m venv) a pip, bez uv. Jen hotová sestavení
+    (--only-binary), nic se nepřekládá. Seznam knihoven je zamčený a úplný (pozadavky-sac-*.txt), proto --no-deps."""
+    data = slozka_dat()
+    soubor = pozadavky_soubor()
+    if not soubor.is_file():
+        return None, "Chybí seznam knihoven %s." % soubor.name, False
+    if not tise:
+        print("⏳ Připravuju prostředí studia do %s (poprvé pár minut, stahují se knihovny, sada %s)." %
+              (data, sada_sac().upper()), flush=True)
+    env = dict(os.environ)
+    env["PIP_CONFIG_FILE"] = os.devnull        # žádné cizí nastavení pipu
+    env["PIP_NO_INPUT"] = "1"
+    env["PYTHONUTF8"] = "1"
+    kroky = [[podepsany_python(), "-m", "venv", "--clear", str(venv)],
+             [str(py), "-m", "pip", "install", "--disable-pip-version-check", "--only-binary", ":all:",
+              "--no-deps", "-r", str(soubor)]]
     for cmd in kroky:
         kod, vystup = spust_tiche(cmd, env=env)
         if kod != 0:
@@ -258,14 +363,16 @@ def sha256(soubor):
     return h.hexdigest()
 
 
-def stahni_ffmpeg(druh):
-    """Stáhne vlastní ffmpeg a ffprobe do složky studia. Vrátí (ok, zpráva)."""
+def stahni_ffmpeg(druh, zdroje=None, verze=None):
+    """Stáhne vlastní ffmpeg a ffprobe do složky studia. Vrátí (ok, zpráva).
+    zdroje a verze: jiné sestavení než výchozí (Smart App Control zkouší starší)."""
     cil = slozka_ffmpeg()
     docasna = slozka_dat() / "ffmpeg.stahovani"
+    verze = verze or FFMPEG_VERZE
     shutil.rmtree(docasna, ignore_errors=True)
     docasna.mkdir(parents=True, exist_ok=True)
     try:
-        for i, (url, soucet, soubory) in enumerate(FFMPEG_ZDROJE[druh]):
+        for i, (url, soucet, soubory) in enumerate(zdroje or FFMPEG_ZDROJE[druh]):
             archiv = docasna / ("balik-%d.zip" % i)
             if not stahni(url, archiv):
                 return False, "ffmpeg se nepodařilo stáhnout (internet nebo server nedostupný)."
@@ -289,9 +396,29 @@ def stahni_ffmpeg(druh):
     finally:
         shutil.rmtree(docasna, ignore_errors=True)
     if not ffmpeg_jede(*vlastni_ffmpeg()):
-        return False, ("Stažený ffmpeg nejde spustit. Na Windows ho mohl zablokovat antivirus nebo "
-                       "Smart App Control.")
-    return True, "ffmpeg %s je připravený (vlastní kopie studia)." % FFMPEG_VERZE
+        return False, ("Stažený ffmpeg %s nejde spustit. Na Windows ho mohl zablokovat antivirus nebo "
+                       "Smart App Control." % verze)
+    return True, "ffmpeg %s je připravený (vlastní kopie studia)." % verze
+
+
+def stahni_ffmpeg_sac(druh, tise=False):
+    """Smart App Control: ffmpeg.exe není podepsaný, projde jen sestavení, které zná cloud Microsoftu. Zkouší
+    starší sestavení, každé musí jít spustit a umět všechno, co studio potřebuje. Vrátí (ok, zpráva)."""
+    zpravy = []
+    for verze, zdroje in ffmpeg_sac_zdroje():
+        if not tise and zpravy:
+            print("⏳ Windows tohle sestavení ffmpeg nepustil, zkouším starší (%s)." % verze, flush=True)
+        ok, zprava = stahni_ffmpeg(druh, zdroje, verze)
+        if ok and ffmpeg_umi(str(vlastni_ffmpeg()[0])):
+            return True, zprava
+        if ok:
+            zprava = "ffmpeg %s běží, ale chybí mu něco, co studio potřebuje." % verze
+        zpravy.append(zprava)
+        shutil.rmtree(slozka_ffmpeg(), ignore_errors=True)
+    if any("nejde spustit" in z for z in zpravy):
+        return False, ("Windows nepustil žádné z ověřených sestavení ffmpeg (Smart App Control). Nic nevypínej. " +
+                       zpravy[-1])
+    return False, zpravy[-1]     # jiný důvod (třeba internet): řekne ho zpráva sama
 
 
 def priprav_ffmpeg(tise=False):
@@ -307,7 +434,10 @@ def priprav_ffmpeg(tise=False):
         return False, "Pro tenhle systém studio ffmpeg stáhnout neumí."
     if not tise:
         print("⏳ Stahuju ffmpeg, program na práci s videem (%s, jednou)." % VELIKOST_FFMPEG[druh], flush=True)
-    ok, zprava = stahni_ffmpeg(druh)
+    if rezim_sac() and druh == "windows-x64":
+        ok, zprava = stahni_ffmpeg_sac(druh, tise)
+    else:
+        ok, zprava = stahni_ffmpeg(druh)
     # Stažení se nepovedlo, ale ffmpeg v počítači umí všechno kromě HDR: studio jede s ním dál
     # a jen HDR video skončí červeně s radou spustit přípravu znovu (kontrola_videa.umi_hdr).
     if not ok and ffmpeg_jede(systemovy, systemovy_probe) and ffmpeg_umi(systemovy, hdr=False):
@@ -367,15 +497,64 @@ def prostredi():
     return env
 
 
+VADNE_KNIHOVNY = {}      # poslední zkouška pod Smart App Control: {knihovna: chyba}, pro diagnostiku
+
+
+PREDPONA_ZKOUSKY = "ZKOUSKA-KNIHOVEN "
+
+
+def vc_runtime_chybi():
+    """Windows: chybí Microsoft Visual C++ (msvcp140.dll)? Tím se pozná, že knihovnu nezablokoval Smart App Control,
+    jen chybí tohle. NEOVĚŘENO na čistém Windows 11: tipujeme podle souboru, nic podle toho nemažeme ani neblokujeme."""
+    if not JE_WINDOWS:
+        return False
+    koren = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or "C:\\Windows"
+    return not (Path(koren) / "System32" / "msvcp140.dll").is_file()
+
+
+RADA_VC = (" Udělej: v PowerShellu spusť `winget install --id Microsoft.VCRedist.2015+.x64 -e`, "
+           "pak Claude úplně zavři, znovu otevři a spusť přípravu znovu.")
+
+
+def vadne_knihovny_sac(py):
+    """Smart App Control: každá knihovna se zkouší zvlášť, ať je vidět všechno, co Windows nepustil.
+    Vrátí ({povinná knihovna: chyba}, {nepovinná knihovna: chyba})."""
+    kod, vystup = spust_tiche([str(py), "-c", ZKOUSKA_SAC] + KNIHOVNY_SAC + KNIHOVNY_SAC_NEPOVINNE,
+                              env=prostredi(), limit=300)
+    # Výsledek je na řádku s předponou: knihovny občas vypisují varování i po něm (OVĚŘENO na Macu: av a cv2
+    # společně vypíšou objc varování), poslední řádek výstupu proto nestačí.
+    radek = next((r for r in reversed((vystup or "").splitlines()) if r.startswith(PREDPONA_ZKOUSKY)), None)
+    try:
+        vsechny = json.loads(radek[len(PREDPONA_ZKOUSKY):])
+    except (TypeError, ValueError):
+        # Python se ani nespustil nebo spadl: všechno povinné je podezřelé
+        return {m: "Python se nespustil: " + posledni_radek(vystup) for m in KNIHOVNY_SAC}, {}
+    povinne = {m: t for m, t in vsechny.items() if m in KNIHOVNY_SAC}
+    nepovinne = {m: t for m, t in vsechny.items() if m in KNIHOVNY_SAC_NEPOVINNE}
+    return povinne, nepovinne
+
+
 def zkus_knihovny(py):
     """Jdou knihovny opravdu načíst? Na Windows tady vyjde najevo chybějící knihovna Visual C++."""
+    if rezim_sac():
+        povinne, nepovinne = vadne_knihovny_sac(py)
+        VADNE_KNIHOVNY.clear()
+        VADNE_KNIHOVNY.update(povinne)
+        VADNE_KNIHOVNY.update(nepovinne)
+        if not povinne:
+            if nepovinne:
+                return True, ("Knihovny studia jdou načíst. Jen text za hlavou nepůjde (Windows ho blokuje), "
+                              "studio ho kreslí před osobu.")
+            return True, "Knihovny studia jdou načíst."
+        prvni = povinne[sorted(povinne)[0]]
+        zprava = "Knihovny studia nejdou načíst (%s): %s." % (", ".join(sorted(povinne)), prvni[:200])
+        return False, zprava + (RADA_VC if vc_runtime_chybi() else "")
     kod, vystup = spust_tiche([str(py), "-c", ZKOUSKA_KNIHOVEN], env=prostredi(), limit=300)
     if kod == 0:
         return True, "Knihovny studia jdou načíst."
     rada = ""
     if JE_WINDOWS and "dll" in vystup.lower():
-        rada = (" Udělej: v PowerShellu spusť `winget install --id Microsoft.VCRedist.2015+.x64 -e`, "
-                "pak Claude úplně zavři, znovu otevři a spusť přípravu znovu.")
+        rada = RADA_VC
     return False, "Knihovny studia nejdou načíst: %s.%s" % (posledni_radek(vystup), rada)
 
 
@@ -388,6 +567,81 @@ def priprav(tise=False):
     ff_ok, ff_zprava = priprav_ffmpeg(tise)
     zpravy.append((ff_ok, ff_zprava))
     return (py if ff_ok else None), zpravy, ff_ok
+
+
+def vypis_zpravy(zpravy):
+    for dilci_ok, zprava in zpravy:
+        print(("✅ " if dilci_ok else "🔴 ") + zprava)
+
+
+def zapis_diagnostiku(zpravy):
+    """Soubor pro Marcelu, když příprava na Windows nevyšla: co je za počítač, jaký je Smart App Control, co a proč
+    selhalo. Jsou v něm cesty z počítače (třeba jméno uživatele), žádná videa. Vrátí cestu, nebo None."""
+    try:
+        from studio import kontrola_pocitace as k
+        sac = k.stav_smart_app_control()
+    except Exception:  # noqa: BLE001
+        sac = "nezjištěno"
+    try:
+        verze = (TADY / "VERZE.txt").read_text(encoding="utf-8").strip()
+    except OSError:
+        verze = "neznámá"
+    radky = ["Diagnostika Claude Reel Studio (%s)" % time.strftime("%Y-%m-%d %H:%M"),
+             "Verze: %s" % verze,
+             "Systém: %s, %s" % (platform.platform(), platform.version()),
+             "Smart App Control: %s" % sac,
+             "Podepsaný Python ze spouštěče: %s" % (podepsany_python() or "ne"),
+             "Python, který jede: %s (%s)" % (sys.executable, sys.version.split()[0]),
+             "Sada knihoven: %s" % (sada_sac() if rezim_sac() else "běžná"),
+             "Chybí Visual C++ (msvcp140.dll): %s" % ("ano" if vc_runtime_chybi() else "ne"),
+             "", "Zprávy přípravy:"]
+    radky += ["%s %s" % ("OK " if o else "CHYBA", z) for o, z in zpravy]
+    if VADNE_KNIHOVNY:
+        radky += ["", "Knihovny, které nejdou načíst:"] + ["%s: %s" % (m, t[:400]) for m, t in sorted(VADNE_KNIHOVNY.items())]
+    try:
+        cil = slozka_dat() / "diagnostika-windows.txt"
+        cil.parent.mkdir(parents=True, exist_ok=True)
+        cil.write_text("\n".join(radky) + "\n", encoding="utf-8")
+        return cil
+    except OSError:
+        return None
+
+
+def priprava_krok():
+    """Krok priprava: prostředí, ffmpeg a zkouška knihoven. Se Smart App Control, když Windows zablokuje soubory
+    některé knihovny, se jednou zkusí starší sada knihoven (SADY_SAC). Nikdy se nic nevypíná."""
+    py, zpravy, ok = priprav()
+    vypis_zpravy(zpravy)
+    while ok:
+        k_ok, k_zprava = zkus_knihovny(py)
+        print(("✅ " if k_ok else "🔴 ") + k_zprava)
+        zpravy.append((k_ok, k_zprava))
+        if k_ok:
+            break
+        ok = False
+        dalsi = dalsi_sada_sac() if rezim_sac() else None
+        if not dalsi or vc_runtime_chybi():
+            break
+        print("⏳ Windows nepouští některé nové soubory knihoven (ochrana Smart App Control). Nic vypínat "
+              "nemusíš, zkouším starší, hodně rozšířené verze (sada %s)." % dalsi.upper(), flush=True)
+        zapis_sadu_sac(dalsi)
+        py, zpravy, ok = priprav()
+        vypis_zpravy(zpravy)
+    if ok:
+        u_ok, u_zprava = priprav_ukazky()
+        print(("✅ " if u_ok else "ℹ️ ") + u_zprava)
+        print("✅ Příprava prostředí: hotovo.")
+        return 0
+    if rezim_sac():
+        cil = zapis_diagnostiku(zpravy)
+        print("🔴 Příprava se nepovedla. Nic nevypínej a nic v zabezpečení Windows neměň, i kdyby to bylo kvůli "
+              "ochraně Smart App Control: studio s ní umí pracovat. Udělej: spusť přípravu ještě jednou. Když skončí "
+              "stejně, pošli Marcele soubor %s (jsou v něm údaje o počítači a o chybě, žádná videa)." %
+              (cil or "diagnostika-windows.txt ze složky prostředí studia"))
+    elif not any("Udělej:" in z for _, z in zpravy):
+        print("🔴 Příprava prostředí se nepovedla. Udělej: spusť přípravu znovu. Když to skončí stejně, "
+              "pošli Marcele tenhle výpis.")
+    return 1
 
 
 def model_stav(py, nazev):
@@ -483,23 +737,9 @@ def main(argv):
         return 0
     if argv[0] in ("kontrola", "aktualizace", "cink"):
         return spust_modul(argv[0], argv[1:])
-    py, zpravy, ok = priprav()
     if argv[0] == "priprava":
-        for dilci_ok, zprava in zpravy:
-            print(("✅ " if dilci_ok else "🔴 ") + zprava)
-        if ok:
-            ok, zprava = zkus_knihovny(py)
-            print(("✅ " if ok else "🔴 ") + zprava)
-            zpravy.append((ok, zprava))
-        if ok:
-            u_ok, u_zprava = priprav_ukazky()
-            print(("✅ " if u_ok else "ℹ️ ") + u_zprava)
-        if ok:
-            print("✅ Příprava prostředí: hotovo.")
-        elif not any("Udělej:" in z for _, z in zpravy):
-            print("🔴 Příprava prostředí se nepovedla. Udělej: spusť přípravu znovu. Když to skončí stejně, "
-                  "pošli Marcele tenhle výpis.")
-        return 0 if ok else 1
+        return priprava_krok()
+    py, zpravy, ok = priprav()
     if not ok:
         print("🔴 Studio nejde spustit: " + " ".join(z for o, z in zpravy if not o) +
               " Udělej: spusť nejdřív instalaci.")

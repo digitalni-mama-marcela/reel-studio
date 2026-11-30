@@ -38,6 +38,7 @@ V textech pro `--veta`, `--hook` a `--kod` nepoužívej rovné uvozovky `"`, pi�
 Anglické řádky `STATUS …` ve výpisu jsou jen pro tebe, zákaznici je neříkej.
 
 Když spouštěč skončí červeně (🔴) a radí „spusť nejdřív instalaci“, použij dovednost `instalace`.
+Ochranu Windows (Smart App Control, Defender, firewall) nikdy nevypínej ani nenavrhuj vypnout, Zabezpečení Windows neotevírej a nezapínej kvůli tomu ovládání počítače. Postup je v dovednosti `instalace`, část „Bezpečnost počítače“.
 Složka Reely je v nastavení zákaznice (`~/Reely`, pokud si při instalaci nevybrala jinou). Nikdy ne na Ploše,
 v Dokumentech, v iCloudu ani v OneDrive.
 

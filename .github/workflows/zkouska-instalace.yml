@@ -194,6 +194,89 @@ jobs:
           path: vysledky
           if-no-files-found: warn
 
+  # Cesta pro Windows se Smart App Control (30. 11. 2026): spouštěč místo uv a vlastního Pythonu použije podepsaný Python
+  # z python.org a studio se postaví přes python -m venv a pip ze zamčené sady knihoven. Smart App Control na tomhle počítači
+  # zapnutý není (obyčejný server GitHubu), cesta se vynutí proměnnou REEL_STUDIO_SAC=on. Zkouší se tím všechno kromě
+  # toho, co skutečně zablokuje Windows: stažení a ověření podpisu, tichá instalace, venv, pip, sada A, ffmpeg.
+  sac-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      REEL_STUDIO_SAC: 'on'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schovat predinstalovane nastroje
+        shell: pwsh
+        run: |
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: 1 Kontrola pocitace (podepsany Python misto uv)
+        run: |
+          STUDIO="powershell -NoProfile -ExecutionPolicy Bypass -File $GITHUB_WORKSPACE/nastroje/spust.ps1"
+          mkdir -p "$USERPROFILE/Reely zkouška"
+          $STUDIO kontrola --slozka "$USERPROFILE/Reely zkouška" | tee kontrola.txt
+          grep -q "STATUS sac: Smart App Control is ON" kontrola.txt
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola.txt
+          grep -q "Máš zapnutou ochranu Smart App Control" kontrola.txt
+          grep -q "uv tady není potřeba" kontrola.txt
+          if grep -q "STATUS uv" kontrola.txt; then echo "uv se nemělo stahovat"; exit 1; fi
+          test -f "$USERPROFILE/.claude-reel-studio/python-podepsany/python.exe"
+
+      - name: 2 Priprava (sada A, ffmpeg)
+        run: |
+          STUDIO="powershell -NoProfile -ExecutionPolicy Bypass -File $GITHUB_WORKSPACE/nastroje/spust.ps1"
+          $STUDIO priprava | tee priprava.txt
+          grep -q "Příprava prostředí: hotovo" priprava.txt
+          # sada A má projít, na zálohu B se jde jen kvůli blokaci
+          if grep -q "sada B" priprava.txt; then echo "přešlo se na sadu B"; exit 1; fi
+          grep -q "Knihovny studia jdou načíst" priprava.txt
+          test -f "$USERPROFILE/.claude-reel-studio/venv/Scripts/python.exe"
+          # uv ani vlastní Python od uv se do složky studia nedostaly
+          test ! -e "$USERPROFILE/.claude-reel-studio/uv/uv.exe"
+          test ! -d "$USERPROFILE/.claude-reel-studio/python"
+
+      - name: 3 Druhe spusteni nic nestahuje a skoncí zeleně
+        run: |
+          STUDIO="powershell -NoProfile -ExecutionPolicy Bypass -File $GITHUB_WORKSPACE/nastroje/spust.ps1"
+          $STUDIO priprava | tee priprava2.txt
+          if grep -q "STATUS python: getting\|Stahuju\|Připravuju prostředí" priprava2.txt; then echo "druhé spuštění stahovalo"; exit 1; fi
+          $STUDIO kde | tee kde.txt
+          grep -q "signed\|python-podepsany\|Prostředí a modely" kde.txt
+          $STUDIO model --stav
+
+      - name: 4 Podpis instalatoru se opravdu kontroluje
+        shell: pwsh
+        run: |
+          # cizí (nepodepsaný) soubor se jako instalátor Pythonu nesmí pustit: funkce Test-PsfSigned vrací False
+          $skript = Get-Content -Raw "$env:GITHUB_WORKSPACE/nastroje/spust.ps1"
+          $zacatek = $skript.IndexOf('function Test-PsfSigned')
+          $konec = $skript.IndexOf('function Test-PyRuns')
+          Invoke-Expression $skript.Substring($zacatek, $konec - $zacatek)
+          $cizi = "$env:RUNNER_TEMP\cizi.exe"
+          Copy-Item "$env:WINDIR\System32\whoami.exe" $cizi
+          if (Test-PsfSigned $cizi) { throw 'Test-PsfSigned pustil soubor podepsaný Microsoftem' }
+          $py = "$env:USERPROFILE\.claude-reel-studio\python-podepsany\python.exe"
+          if (-not (Test-PsfSigned $py)) { throw 'python.exe z python.org nemá podpis Python Software Foundation' }
+          "OK: cizí podpis neprojde, podpis python.org projde"
+
+      - name: Ulozit vysledky
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zkouska-sac-windows
+          path: |
+            kontrola.txt
+            priprava.txt
+            priprava2.txt
+            ~/.claude-reel-studio/python-instalace.log
+            ~/.claude-reel-studio/diagnostika-windows.txt
+          if-no-files-found: warn
+
   # Instalace pluginu tak, jak ji dělá Claude u zákaznice, ale na počítači BEZ gitu (Marcela 20. 11. 2026).
   bez-gitu:
     strategy:

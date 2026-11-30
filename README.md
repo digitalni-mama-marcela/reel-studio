@@ -13,7 +13,7 @@ V aplikaci Claude otevři záložku Code, vyber složku Reely a napiš:
 
 Claude zbytek udělá sám a na všechno se tě zeptá. Funguje na Macu (macOS 14 a novější s čipem M) i na Windows 10
 a 11. Nic neinstaluješ sama a nikdo po tobě nechce heslo: studio si stáhne samo všechno, co potřebuje, i bez
-programu Git.
+programu Git. Když máš ve Windows zapnutou ochranu Smart App Control, nech ji zapnutou, studio s ní umí pracovat.
 
 ## Pro Clauda: jak studio nainstalovat
 Zákaznice tě požádala o instalaci tohoto pluginu. Mluv s ní česky, nebo slovensky (podle toho, jak píše ona), tykej, krátce, bez odborných slov.
@@ -23,6 +23,12 @@ ZIP soubor podle katalogu na adrese níž (OVĚŘENO 20. 11. 2026 na Macu bez gi
 Git nespouštěj vůbec, ani `git --version`: na Macu bez vývojářských nástrojů tím vyskočí okno s nabídkou jejich
 instalace (OVĚŘENO 23. 11. 2026 na MacBooku Neo). Kdyby se to už stalo, řekni jí: „Okno s vývojářskými nástroji
 zavři tlačítkem Zrušit, nepotřebujeme je.“
+
+**Bezpečnost počítače, platí vždy:** nikdy nevypínej ani nenavrhuj vypnout žádnou ochranu Windows (Smart App
+Control, česky Inteligentní řízení aplikací, Microsoft Defender, firewall, antivirus) a neotevírej aplikaci
+Zabezpečení Windows ani ovládání počítače (computer use). Studentky mají na počítačích data klientů. Studio si s
+ochranou poradí samo, a když ne, zákaznice pošle Marcele soubor `diagnostika-windows.txt`. Podrobně v
+`skills/instalace/SKILL.md`, část „Bezpečnost počítače“.
 
 1. Najdi program Claude Code (v aplikaci Claude bývá schovaný, příkaz `/plugin` v chatu aplikace nefunguje):
    - nejdřív `command -v claude` (Windows: `where.exe claude`);

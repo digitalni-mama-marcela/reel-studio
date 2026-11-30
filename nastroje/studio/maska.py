@@ -37,8 +37,15 @@ def chyba_dostupnosti():
     """Vrátí None, když maska půjde spočítat, jinak českou větu, co chybí."""
     try:
         from ai_edge_litert.interpreter import Interpreter  # noqa: F401
-    except ImportError:
-        return "Chybí balíček ai-edge-litert: nainstaluj ho příkazem uv pip install ai-edge-litert==2.3.0."
+    except ImportError as e:
+        try:
+            from importlib import metadata
+            metadata.version("ai-edge-litert")
+        except Exception:  # noqa: BLE001
+            # Chybí schválně u Macu s procesorem Intel a u zálohy pro Smart App Control (pozadavky-sac-b.txt).
+            return "Balíček ai-edge-litert tu není (pro některé počítače neexistuje). Text se kreslí před osobu."
+        return ("Balíček ai-edge-litert je v počítači, ale nejde načíst (Windows ho možná blokuje, třeba "
+                "Smart App Control): %s. Text se kreslí před osobu." % str(e)[:160])
     if not MODEL.is_file():
         return "Chybí model selfie_segmenter.tflite, má být v %s." % MODEL
     return None
