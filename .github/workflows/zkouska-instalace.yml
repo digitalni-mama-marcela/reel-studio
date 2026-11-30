@@ -293,20 +293,33 @@ jobs:
 
       - name: 6 Constrained Language Mode (spust.ps1 i zvukovy hook)
         run: |
-          export __PSLockdownPolicy=4
-          powershell -NoProfile -Command '$ExecutionContext.SessionState.LanguageMode' | tee clm-rezim.txt
-          if ! grep -q ConstrainedLanguage clm-rezim.txt; then
-            echo "::warning::Omezený režim PowerShellu se na tomhle serveru nepodařilo zapnout, tahle zkouška nic neříká."
-            exit 0
-          fi
+          # Proměnná __PSLockdownPolicy se v procesu neuplatnila (server hlásil FullLanguage). Omezený režim se proto zapne
+          # přímo: obal sníží režim sezení na ConstrainedLanguage (to jde jen směrem dolů) a v něm pustí skript. Skript pak
+          # běží ve stejném režimu, jaký dostane nepodepsaný skript pod Smart App Control.
+          cat > "$RUNNER_TEMP/clm-obal.ps1" <<'PS1'
+          param([string]$Skript)
+          $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
+          Write-Output ('LANGUAGEMODE: ' + $ExecutionContext.SessionState.LanguageMode)
+          & $Skript @args
+          exit $LASTEXITCODE
+          PS1
+          OBAL="$(cygpath -w "$RUNNER_TEMP")\\clm-obal.ps1"
           # jiná složka studia, ať se v omezeném režimu zkusí i stažení a tichá instalace Pythonu
           export REEL_STUDIO_DATA="$USERPROFILE\\Studio v omezeném režimu"
-          $STUDIO kontrola --slozka "$REELY" | tee kontrola-clm.txt
+          SPUSTEC="$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\spust.ps1"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm.txt
           grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm.txt
           grep -q "Kontrola skončila zeleně" kontrola-clm.txt
+          # příprava v omezeném režimu až do konce (venv, pip, ffmpeg)
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" priprava | tee priprava-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" priprava-clm.txt
+          grep -q "Příprava prostředí: hotovo" priprava-clm.txt
           # zvukový hook: v omezeném režimu musí skončit 0 a nesmí hlásit chybu
-          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$GITHUB_WORKSPACE/nastroje/cink.ps1" zacatek > hook-clm.txt 2>&1 || k=$?
+          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\cink.ps1" zacatek > hook-clm.txt 2>&1 || k=$?
           echo "hook skončil: $k"; cat hook-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" hook-clm.txt
           test "$k" -eq 0
           if grep -qi "cannot\|nelze\|exception\|error" hook-clm.txt; then echo "hook v omezeném režimu hlásí chybu"; exit 1; fi
 
