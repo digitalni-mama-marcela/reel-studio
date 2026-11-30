@@ -296,49 +296,6 @@ jobs:
           $STUDIO model --stav | tee model-stav.txt
           grep -q "STATUS model turbo: hotovo" model-stav.txt
 
-      - name: 6 Constrained Language Mode (spust.ps1 i zvukovy hook)
-        run: |
-          # Proměnná __PSLockdownPolicy se v procesu neuplatnila (server hlásil FullLanguage). Omezený režim se proto zapne
-          # přímo: obal sníží režim sezení na ConstrainedLanguage (to jde jen směrem dolů) a v něm pustí skript. Skript pak
-          # běží ve stejném režimu, jaký dostane nepodepsaný skript pod Smart App Control.
-          cat > "$RUNNER_TEMP/clm-obal.ps1" <<'PS1'
-          param([string]$Skript)
-          $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
-          Write-Output ('LANGUAGEMODE: ' + $ExecutionContext.SessionState.LanguageMode)
-          & $Skript @args
-          exit $LASTEXITCODE
-          PS1
-          OBAL="$(cygpath -w "$RUNNER_TEMP")\\clm-obal.ps1"
-          # jiná složka studia, ať se v omezeném režimu zkusí i stažení a tichá instalace Pythonu
-          export REEL_STUDIO_DATA="$USERPROFILE\\Studio v omezeném režimu"
-          SPUSTEC="$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\spust.ps1"
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm.txt
-          grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm.txt
-          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm.txt
-          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm.txt
-          grep -q "Kontrola skončila zeleně" kontrola-clm.txt
-          # příprava v omezeném režimu až do konce (venv, pip, ffmpeg)
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" priprava | tee priprava-clm.txt
-          grep -q "LANGUAGEMODE: ConstrainedLanguage" priprava-clm.txt
-          grep -q "Příprava prostředí: hotovo" priprava-clm.txt
-          # zvukový hook: v omezeném režimu musí skončit 0 a nesmí hlásit chybu
-          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\cink.ps1" zacatek > hook-clm.txt 2>&1 || k=$?
-          echo "hook skončil: $k"; cat hook-clm.txt
-          grep -q "LANGUAGEMODE: ConstrainedLanguage" hook-clm.txt
-          test "$k" -eq 0
-          if grep -qi "cannot\|nelze\|exception\|error" hook-clm.txt; then echo "hook v omezeném režimu hlásí chybu"; exit 1; fi
-
-      - name: 6b Diagnostika omezeneho rezimu (jen kdyz 6 selhal)
-        if: failure()
-        run: |
-          D6="$(cygpath -u "$USERPROFILE\\Studio v omezeném režimu")"
-          ls -la "$D6" "$D6/python-podepsany" 2>&1 | head -40
-          echo "--- python-instalace.log (konec)"; tail -40 "$D6/python-instalace.log" 2>&1 || true
-          echo "--- podpis a spuštění z obyčejného PowerShellu"
-          powershell -NoProfile -Command "\$p = '$(cygpath -w "$D6")\\python-podepsany\\python.exe'; Test-Path \$p; (Get-AuthenticodeSignature \$p).Status; (Get-AuthenticodeSignature \$p).SignerCertificate.Subject; & \$p --version"
-          mkdir -p vysledky-sac
-          cp "$D6/python-instalace.log" vysledky-sac/python-instalace-clm.log 2>/dev/null || true
-
       - name: Ulozit vysledky
         if: always()
         run: |
@@ -352,6 +309,95 @@ jobs:
         with:
           name: zkouska-sac-windows
           path: vysledky-sac
+          if-no-files-found: warn
+
+  # Totéž v omezeném režimu PowerShellu (Constrained Language Mode), v jakém Smart App Control pouští nepodepsané skripty.
+  # Proměnná __PSLockdownPolicy se na serveru neuplatnila (hlásil FullLanguage), proto obal sníží režim sezení přímo.
+  # Samostatná úloha, ať je počítač čistý: instalátor Pythonu 3.12.10 podruhé do jiné složky jen opraví tu první instalaci
+  # a do nové nic nezapíše (zjištěno zkouškou 30. 11. 2026).
+  sac-windows-clm:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      REEL_STUDIO_SAC: 'on'
+      REEL_STUDIO_PODEPSANY_JEN_VLASTNI: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schovat predinstalovane nastroje
+        shell: pwsh
+        run: |
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Obal omezeneho rezimu
+        run: |
+          D="$USERPROFILE\\Studio v omezeném režimu"
+          echo "REEL_STUDIO_DATA=$D" >> "$GITHUB_ENV"
+          echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
+          echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/clm-obal.ps1" <<'PS1'
+          param([string]$Skript)
+          $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
+          Write-Output ('LANGUAGEMODE: ' + $ExecutionContext.SessionState.LanguageMode)
+          & $Skript @args
+          exit $LASTEXITCODE
+          PS1
+          echo "OBAL=$(cygpath -w "$RUNNER_TEMP")\\clm-obal.ps1" >> "$GITHUB_ENV"
+          echo "SPUSTEC=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\spust.ps1" >> "$GITHUB_ENV"
+          echo "CINK=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\cink.ps1" >> "$GITHUB_ENV"
+
+      - name: 1 Kontrola pocitace v omezenem rezimu (stazeni, podpis, tichá instalace Pythonu)
+        run: |
+          mkdir -p "$REELY"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm.txt
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm.txt
+          grep -q "Kontrola skončila zeleně" kontrola-clm.txt
+          test -f "$DATA/python-podepsany/python.exe"
+
+      - name: 2 Priprava v omezenem rezimu (druhe spusteni najde Python, venv, pip, ffmpeg)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" priprava | tee priprava-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" priprava-clm.txt
+          if grep -q "STATUS python: getting" priprava-clm.txt; then echo "Python se instaloval podruhé"; exit 1; fi
+          grep -q "Příprava prostředí: hotovo" priprava-clm.txt
+          grep -q "Knihovny studia jdou načíst" priprava-clm.txt
+
+      - name: 3 Zvukovy hook v omezenem rezimu (musi skoncit 0 a nesmi hlasit chybu)
+        run: |
+          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$CINK" zacatek > hook-clm.txt 2>&1 || k=$?
+          echo "hook skončil: $k"; cat hook-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" hook-clm.txt
+          test "$k" -eq 0
+          if grep -qi "cannot\|nelze\|exception\|error" hook-clm.txt; then echo "hook v omezeném režimu hlásí chybu"; exit 1; fi
+          # a bez omezeného režimu je to stejné (zvuk se nesmí rozbít tím, že jsme ho opravili)
+          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$CINK" zacatek > hook-plny.txt 2>&1 || k=$?
+          test "$k" -eq 0
+
+      - name: Diagnostika (kdyz neco selhalo)
+        if: failure()
+        run: |
+          ls -la "$DATA" "$DATA/python-podepsany" 2>&1 | head -30 || true
+          echo "--- python-instalace.log (zajímavé řádky)"
+          grep -i -e "TargetDir" -e "InstallAllUsers" -e "exit code" -e "error" -e "already" -e "Detect" "$DATA/python-instalace.log" 2>&1 | head -40 || true
+
+      - name: Ulozit vysledky
+        if: always()
+        run: |
+          mkdir -p vysledky-clm
+          cp *.txt vysledky-clm/ 2>/dev/null || true
+          cp "$DATA/python-instalace.log" "$DATA/diagnostika-windows.txt" vysledky-clm/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zkouska-sac-windows-clm
+          path: vysledky-clm
           if-no-files-found: warn
 
   # Instalace pluginu tak, jak ji dělá Claude u zákaznice, ale na počítači BEZ gitu (Marcela 20. 11. 2026).
