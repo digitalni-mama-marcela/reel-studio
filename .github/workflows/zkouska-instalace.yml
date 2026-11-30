@@ -201,7 +201,10 @@ jobs:
           $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
           $STUDIO kontrola-videa --reel "$R2"
           $STUDIO prepis --reel "$R2"
-          "$PY" -c "import json,sys; d=json.load(open(sys.argv[1]+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8')); p=d['vety'][0]['slova'][0]['start']; print('first word starts at',p,'s'); sys.exit(0 if p>=0.6 else 1)" "$R2"
+          # Whisper u prvního slova zaokrouhluje začátek o desetiny sekundy, proto se porovná s kontrolou: stejná řeč bez posunu
+          # (první reel) musí vyjít o 0,7 s dřív než řeč s posunutým zvukem (bez opravy by rozdíl byl kolem nuly)
+          R0="${R:-$(tail -1 zaloz.txt | tr -d '\r')}"
+          "$PY" -c "import json,sys; f=lambda d: json.load(open(d+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8'))['vety'][0]['slova'][0]['start']; a=f(sys.argv[2]); b=f(sys.argv[1]); print('control',a,'iphone',b,'diff',round(b-a,2)); sys.exit(0 if 0.45<=b-a<=1.0 else 1)" "$R2" "$R0"
 
       # Jen na zkušebních větvích (main zůstává rychlá): každý efekt a styl z knihovny do hotového videa, snímky v artefaktu.
       - name: 9 Vsechny efekty a styly z knihovny
@@ -346,7 +349,10 @@ jobs:
           $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
           $STUDIO kontrola-videa --reel "$R2"
           $STUDIO prepis --reel "$R2"
-          "$PY" -c "import json,sys; d=json.load(open(sys.argv[1]+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8')); p=d['vety'][0]['slova'][0]['start']; print('first word starts at',p,'s'); sys.exit(0 if p>=0.6 else 1)" "$R2"
+          # Whisper u prvního slova zaokrouhluje začátek o desetiny sekundy, proto se porovná s kontrolou: stejná řeč bez posunu
+          # (první reel) musí vyjít o 0,7 s dřív než řeč s posunutým zvukem (bez opravy by rozdíl byl kolem nuly)
+          R0="${R:-$(tail -1 zaloz.txt | tr -d '\r')}"
+          "$PY" -c "import json,sys; f=lambda d: json.load(open(d+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8'))['vety'][0]['slova'][0]['start']; a=f(sys.argv[2]); b=f(sys.argv[1]); print('control',a,'iphone',b,'diff',round(b-a,2)); sys.exit(0 if 0.45<=b-a<=1.0 else 1)" "$R2" "$R0"
 
       - name: 6 Cely reel s diakritikou v ceste (navrh, plan, vzhled s hledanim obliceje)
         run: |
