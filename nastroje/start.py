@@ -487,6 +487,10 @@ def prostredi():
     data = slozka_dat()
     env.setdefault("HF_HOME", str(data / "modely"))           # modely přepisu mimo Reely (D3)
     env.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")           # stahování modelu nic dalšího neposílá
+    if rezim_sac():
+        # Rychlé stahování modelu (hf_xet) je nativní knihovna navíc, kterou by Smart App Control mohl zablokovat
+        # (a pak by stahování 1,6 GB spadlo). Obyčejné stahování po HTTP stačí.
+        env.setdefault("HF_HUB_DISABLE_XET", "1")
     env["PYTHONPATH"] = str(TADY) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env["PYTHONIOENCODING"] = "utf-8"
     env["REEL_STUDIO_DATA"] = str(data)

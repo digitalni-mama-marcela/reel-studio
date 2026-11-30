@@ -5,9 +5,13 @@
 # this file runs studio/cink.py with the studio's OWN Python (never a bare python). Before the studio is installed
 # there is no Python yet: then it does nothing. It always ends with exit 0, so a hook never shows an error.
 param([string]$Druh = '')
+# In Constrained Language Mode (what Smart App Control gives unsigned scripts) setting a .NET property is refused. That
+# must not end the hook before it plays anything, so it has its own try.
 try {
     # cink.py writes UTF-8; without this PowerShell 5.1 would re-encode it in the console code page
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+} catch { }
+try {
     $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
     $Data = $env:REEL_STUDIO_DATA
     if (-not $Data) {
