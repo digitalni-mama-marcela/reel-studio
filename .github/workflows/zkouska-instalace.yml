@@ -203,6 +203,7 @@ jobs:
     timeout-minutes: 60
     env:
       REEL_STUDIO_SAC: 'on'
+      REEL_STUDIO_PODEPSANY_JEN_VLASTNI: '1'     # na serveru je už nějaký Python z python.org: zkoušíme i vlastní instalaci
     defaults:
       run:
         shell: bash
@@ -221,6 +222,7 @@ jobs:
           mkdir -p "$USERPROFILE/Reely zkouška"
           $STUDIO kontrola --slozka "$USERPROFILE/Reely zkouška" | tee kontrola.txt
           grep -q "STATUS sac: Smart App Control is ON" kontrola.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola.txt
           grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola.txt
           grep -q "Máš zapnutou ochranu Smart App Control" kontrola.txt
           grep -q "uv tady není potřeba" kontrola.txt

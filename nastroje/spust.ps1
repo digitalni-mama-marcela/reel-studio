@@ -129,14 +129,17 @@ function Save-Download([string]$Url, [string]$To) {
 function Find-SignedPython {
     # A python.org Python 3.12 that is signed and starts. Never the Microsoft Store placeholder, never uv's.
     $cands = @((Join-Path $SignedPyDir 'python.exe'))
-    foreach ($key in @('HKCU:\Software\Python\PythonCore\3.12\InstallPath', 'HKLM:\Software\Python\PythonCore\3.12\InstallPath')) {
-        try {
-            $exe = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).ExecutablePath
-            if ($exe) { $cands += $exe }
-        } catch { }
+    # REEL_STUDIO_PODEPSANY_JEN_VLASTNI=1 (tests): look only in the studio's own folder, so the silent installer is exercised
+    if (-not $env:REEL_STUDIO_PODEPSANY_JEN_VLASTNI) {
+        foreach ($key in @('HKCU:\Software\Python\PythonCore\3.12\InstallPath', 'HKLM:\Software\Python\PythonCore\3.12\InstallPath')) {
+            try {
+                $exe = (Get-ItemProperty -LiteralPath $key -ErrorAction Stop).ExecutablePath
+                if ($exe) { $cands += $exe }
+            } catch { }
+        }
+        if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe') }
+        if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'Python312\python.exe') }
     }
-    if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe') }
-    if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'Python312\python.exe') }
     foreach ($c in $cands) {
         if (-not $c) { continue }
         if ($c -match 'WindowsApps') { continue }
