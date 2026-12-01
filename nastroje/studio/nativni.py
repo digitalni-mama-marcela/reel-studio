@@ -1,7 +1,7 @@
 """Soubory pro nativní knihovny (OpenCV, TFLite) v cestě s diakritikou.
 
 Proč to je: na Windows čtou tyhle knihovny cestu k souboru starou funkcí fopen, která cestu čte v kódové stránce
-Windows, ne v UTF-8. Cesta se znakem jako „č“ (C:\\Users\\Verča\\...) se pak nenajde a knihovna buď mlčky vrátí prázdný
+Windows, ne v UTF-8. Cesta se znakem jako „č“ (C:\\Users\\Žofka\\...) se pak nenajde a knihovna buď mlčky vrátí prázdný
 výsledek (cv2.CascadeClassifier, cv2.imwrite), nebo spadne. Python diakritiku v cestě umí všude, proto soubory čteme a
 zapisujeme my a knihovně předáváme obsah, ne cestu.
 

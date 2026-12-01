@@ -225,10 +225,10 @@ jobs:
           if-no-files-found: warn
 
   # Cesta pro Windows se Smart App Control (30. 11. 2026): spouštěč místo uv a vlastního Pythonu použije podepsaný Python
-  # z python.org a studio se postaví přes python -m venv a pip ze zamčené sady knihoven. Smart App Control na tomhle počítači
+  # (ZIP od Python Software Foundation, záloha je instalátor z python.org) a studio se postaví přes python -m venv a pip ze zamčené sady knihoven. Smart App Control na tomhle počítači
   # zapnutý není (obyčejný server GitHubu), cesta se vynutí proměnnou REEL_STUDIO_SAC=on. Zkouší se tím všechno kromě
-  # toho, co skutečně zablokuje Windows: stažení a ověření podpisu, tichá instalace, venv, pip, sada A, ffmpeg, přepis.
-  # Složka studia má schválně mezery a diakritiku (jako profil Dany Marie Staňkové): to u nás na Windows nikdy nikdo nezkoušel.
+  # toho, co skutečně zablokuje Windows: stažení, kontrolní součet a podpis, rozbalení, venv, pip, sada A, ffmpeg, přepis.
+  # Složka studia má schválně mezery a diakritiku (jako profil s českým jménem): to u nás na Windows nikdy nikdo nezkoušel.
   # Smart App Control dává nepodepsaným skriptům omezený režim PowerShellu (Constrained Language Mode). Ten se tu napodobí
   # proměnnou __PSLockdownPolicy=4 (podle Microsoftu jen pro zkoušky) a spouštěč i zvukový hook se v něm zkusí taky.
   sac-windows:
@@ -249,12 +249,12 @@ jobs:
           $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
           "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      # Studentka s háčkem v uživatelském jménu (C:\Users\Verča): data studia I samotný plugin (~/.claude/plugins/cache/...)
+      # Studentka s háčkem v uživatelském jménu (C:\Users\Žofka): data studia I samotný plugin (~/.claude/plugins/cache/...)
       # leží v cestě s diakritikou. Nativní knihovny (OpenCV, TFLite) si takovou cestu na Windows neumí přečíst, proto
       # se plugin zkopíruje do složky s diakritikou a spouští se odtud přes obal bez mezer v cestě.
       - name: Slozka studia s mezerami a diakritikou
         run: |
-          U="$USERPROFILE\\Složka Dana Maria Staňková"
+          U="$USERPROFILE\\Složka Žofie Řezníčková"
           D="$U\\.claude-reel-studio"
           P="$U\\plugin"
           mkdir -p "$(cygpath -u "$U")"
@@ -266,17 +266,36 @@ jobs:
           echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
           echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
 
-      - name: 1 Kontrola pocitace (podepsany Python misto uv)
+      # Rychlá kontrola zápisu skriptu Windows PowerShellem 5.1 (tím se skript pouští): chyba v zápisu se ukáže hned s číslem řádku,
+      # ne až po půl hodině zkoušek
+      - name: 0 Zapis spust.ps1 a cink.ps1 (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          foreach ($f in @('nastroje\spust.ps1', 'nastroje\cink.ps1')) {
+            $tokens = $null; $chyby = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:GITHUB_WORKSPACE $f), [ref]$tokens, [ref]$chyby) | Out-Null
+            if ($chyby -and $chyby.Count) {
+              $chyby | ForEach-Object { "$f radek $($_.Extent.StartLineNumber): $($_.Message)" }
+              exit 1
+            }
+            "OK: $f se dá přečíst"
+          }
+
+      - name: 1 Kontrola pocitace (podepsany Python misto uv, bez instalatoru)
         run: |
           mkdir -p "$REELY"
           $STUDIO kontrola --slozka "$REELY" | tee kontrola.txt
           grep -q "STATUS sac: Smart App Control is ON" kontrola.txt
-          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola.txt
+          # Python přišel jako obyčejný ZIP: žádný instalátor, nic zapsaného ve Windows
+          grep -q "STATUS python: getting the signed Python 3.12 as a zip" kontrola.txt
+          if grep -q "from python.org (about 27 MB" kontrola.txt; then echo "instalátor se nemělo pouštět"; exit 1; fi
           grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola.txt
           grep -q "Máš zapnutou ochranu Smart App Control" kontrola.txt
           grep -q "uv tady není potřeba" kontrola.txt
           if grep -q "STATUS uv" kontrola.txt; then echo "uv se nemělo stahovat"; exit 1; fi
           test -f "$DATA/python-podepsany/python.exe"
+          test -f "$DATA/python-podepsany/zdroj.txt"
+          test ! -e "$DATA/python-instalace.log"
 
       - name: 2 Priprava (sada A, ffmpeg)
         run: |
@@ -427,15 +446,16 @@ jobs:
           echo "SPUSTEC=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\spust.ps1" >> "$GITHUB_ENV"
           echo "CINK=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\cink.ps1" >> "$GITHUB_ENV"
 
-      - name: 1 Kontrola pocitace v omezenem rezimu (stazeni, podpis, tichá instalace Pythonu)
+      - name: 1 Kontrola pocitace v omezenem rezimu (stazeni ZIPu, kontrolni soucet, podpis, rozbaleni)
         run: |
           mkdir -p "$REELY"
           powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm.txt
           grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm.txt
-          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm.txt
+          grep -q "STATUS python: getting the signed Python 3.12 as a zip" kontrola-clm.txt
           grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm.txt
           grep -q "Kontrola skončila zeleně" kontrola-clm.txt
           test -f "$DATA/python-podepsany/python.exe"
+          test -f "$DATA/python-podepsany/zdroj.txt"
 
       - name: 2 Priprava v omezenem rezimu (druhe spusteni najde Python, venv, pip, ffmpeg)
         run: |
@@ -456,6 +476,20 @@ jobs:
           k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$CINK" zacatek > hook-plny.txt 2>&1 || k=$?
           test "$k" -eq 0
 
+      # Záloha: instalátor z python.org (cesta, kterou Windows zná, když ZIP nejde). Poprvé na tomhle počítači, takže se do něj
+      # zapíše normálně (zkouška 30. 11. 2026: instalátor podruhé jen opraví tu první instalaci). Také v omezeném režimu.
+      - name: 4 Zaloha instalatorem z python.org v omezenem rezimu
+        run: |
+          rm -rf "$DATA/python-podepsany"
+          REEL_STUDIO_PODEPSANY_BEZ_ZIPU=1 powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm-instalator.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm-instalator.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm-instalator.txt
+          if grep -q "as a zip" kontrola-clm-instalator.txt; then echo "ZIP se nemělo zkoušet"; exit 1; fi
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm-instalator.txt
+          test -f "$DATA/python-podepsany/python.exe"
+          test -f "$DATA/python-instalace.log"
+          test ! -f "$DATA/python-podepsany/zdroj.txt"
+
       - name: Diagnostika (kdyz neco selhalo)
         if: failure()
         run: |
@@ -475,6 +509,128 @@ jobs:
         with:
           name: zkouska-sac-windows-clm
           path: vysledky-clm
+          if-no-files-found: warn
+
+  # Počítač v takovém stavu, v jakém selhala studentka 1. 12. 2026: instalátor Pythonu z python.org skončil kódem 3 (0x80070003,
+  # core.msi chybí v Package Cache). Příčina podle zkoušky 30. 11.: stejná verze instalátoru podruhé jen opravuje dřívější instalaci,
+  # a když jí chybí soubory v cache, spadne. Tady se ten stav vyrobí (instalace, pak smazaná složka Pythonu i core.msi z cache),
+  # zkusí se, jestli instalátor opravdu spadne (jen informace) a hlavně: výchozí cesta přes ZIP na něm musí projít.
+  sac-windows-pokazeny:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      REEL_STUDIO_SAC: 'on'
+      REEL_STUDIO_PODEPSANY_JEN_VLASTNI: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schovat predinstalovane nastroje
+        shell: pwsh
+        run: |
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Spoustec
+        run: |
+          D="$USERPROFILE\\.claude-reel-studio"
+          echo "REEL_STUDIO_DATA=$D" >> "$GITHUB_ENV"
+          echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
+          echo "STUDIO=powershell -NoProfile -ExecutionPolicy Bypass -File $GITHUB_WORKSPACE/nastroje/spust.ps1" >> "$GITHUB_ENV"
+          echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
+
+      - name: 1 Prvni pokus jako u studentky (instalator z python.org Python nainstaluje a zapise do Windows)
+        run: |
+          mkdir -p "$REELY"
+          REEL_STUDIO_PODEPSANY_BEZ_ZIPU=1 $STUDIO kontrola --slozka "$REELY" | tee prvni.txt
+          grep -q "STATUS python OK" prvni.txt
+          test -f "$DATA/python-instalace.log"
+
+      - name: 2 Poskozeny stav (slozka Pythonu pryc, core.msi pryc z Package Cache)
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force (Join-Path $env:REEL_STUDIO_DATA 'python-podepsany') -ErrorAction SilentlyContinue
+          $pc = Join-Path $env:LOCALAPPDATA 'Package Cache'
+          "Package Cache: $pc (existuje: $(Test-Path $pc))"
+          $n = 0
+          if (Test-Path $pc) {
+            Get-ChildItem -LiteralPath $pc -Recurse -Filter 'core.msi' -ErrorAction SilentlyContinue | ForEach-Object {
+              "mazu $($_.FullName)"; Remove-Item -LiteralPath $_.FullName -Force; $n++
+            }
+          }
+          "smazano souboru core.msi: $n"
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -like 'Python*' } | ForEach-Object { "zapsano ve Windows: $($_.DisplayName)" }
+
+      # Jen informace: spadne instalátor na takovém stavu, jak to hlásila studentka? Krok nikdy nespadne, výsledek se jen vypíše.
+      - name: 3 Instalator na poskozenem stavu (jen informace, reprodukce chyby)
+        run: |
+          k=0
+          REEL_STUDIO_PODEPSANY_BEZ_ZIPU=1 $STUDIO kontrola --slozka "$REELY" > druhy-instalator.txt 2>&1 || k=$?
+          tail -30 druhy-instalator.txt
+          echo "REPRODUKCE: instalátor na poškozeném stavu skončil kódem $k (0 = nespadl)"
+          grep -c "ended with code 3" druhy-instalator.txt || true
+
+      - name: 4a Priprava (po kroku 3 mohl instalator Python zase nainstalovat; do slozky se da smeti po neuspesne instalaci)
+        shell: pwsh
+        run: |
+          $cil = Join-Path $env:REEL_STUDIO_DATA 'python-podepsany'
+          Remove-Item -Recurse -Force $cil -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $cil | Out-Null
+          Copy-Item "$env:WINDIR\System32\whoami.exe" (Join-Path $cil 'python.exe')     # soubor python.exe, který není Python
+          Remove-Item (Join-Path $env:REEL_STUDIO_DATA 'jede-podepsany') -ErrorAction SilentlyContinue
+          "pripraveno: $cil obsahuje jen cizi python.exe"
+
+      - name: 4b Vychozi cesta pres ZIP musi projit i na poskozenem stavu
+        run: |
+          $STUDIO kontrola --slozka "$REELY" | tee treti.txt
+          grep -q "STATUS python: getting the signed Python 3.12 as a zip" treti.txt
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" treti.txt
+          grep -q "Kontrola skončila zeleně" treti.txt
+          test -f "$DATA/python-podepsany/zdroj.txt"
+
+      - name: 4c Python ze ZIPu ma podpis Python Software Foundation
+        shell: pwsh
+        run: |
+          $py = Join-Path $env:REEL_STUDIO_DATA 'python-podepsany\python.exe'
+          $sig = Get-AuthenticodeSignature $py
+          if ($sig.Status -ne 'Valid') { throw "podpis python.exe: $($sig.Status)" }
+          if ($sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw 'python.exe nemá podpis Python Software Foundation' }
+          "OK: $($sig.SignerCertificate.Subject)"
+
+      # Studentka měla před tím starší verzi studia: v její složce zůstalo prostředí z dřívějška (venv s Pythonem, který Windows
+      # zablokoval, a otisk požadavků jiné verze). Příprava ho musí přepsat, ne se o něj zastavit.
+      - name: 5a Stary rozbity venv z drivejsi verze studia
+        shell: pwsh
+        run: |
+          $v = Join-Path $env:REEL_STUDIO_DATA 'venv'
+          New-Item -ItemType Directory -Force -Path (Join-Path $v 'Scripts') | Out-Null
+          Copy-Item "$env:WINDIR\System32\whoami.exe" (Join-Path $v 'Scripts\python.exe')
+          Set-Content (Join-Path $v 'pyvenv.cfg') 'home = C:\neexistuje'
+          Set-Content (Join-Path $env:REEL_STUDIO_DATA 'venv-pozadavky.txt') 'stary otisk'
+          "pripraveno: venv s cizim python.exe a starym otiskem"
+
+      - name: 5b Priprava prepise rozbity venv a projde
+        run: |
+          $STUDIO priprava | tee priprava-po-rozbitem.txt
+          grep -q "Příprava prostředí: hotovo" priprava-po-rozbitem.txt
+          grep -q "Knihovny studia jdou načíst" priprava-po-rozbitem.txt
+          test -f "$DATA/venv/Scripts/python.exe"
+
+      - name: Ulozit vysledky
+        if: always()
+        run: |
+          mkdir -p vysledky-pokazeny
+          cp *.txt vysledky-pokazeny/ 2>/dev/null || true
+          cp "$DATA/python-instalace.log" "$DATA/diagnostika-windows.txt" vysledky-pokazeny/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zkouska-sac-windows-pokazeny
+          path: vysledky-pokazeny
           if-no-files-found: warn
 
   # Instalace pluginu tak, jak ji dělá Claude u zákaznice, ale na počítači BEZ gitu (Marcela 20. 11. 2026).
