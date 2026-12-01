@@ -249,8 +249,15 @@ function Install-SignedPythonZip {
     }
     New-Item -ItemType Directory -Force -Path $unpack | Out-Null
     $tools = Join-Path $unpack 'tools'
-    $tar = Get-Command tar -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($tar) { & $tar.Source -xf $zip -C $unpack 2> $null }
+    # Windows' own tar.exe (bsdtar) reads zip files in a second. Found by its full path on purpose: a plain "tar" in the PATH
+    # is very often the GNU tar of Git for Windows, which Claude Code needs on Windows, and that one cannot read a zip.
+    # Expand-Archive is the slower second choice (about a minute for the 1300 files).
+    $tar = $null
+    if ($env:SystemRoot) {
+        $bsd = Join-Path $env:SystemRoot 'System32\tar.exe'
+        if (Test-Path -LiteralPath $bsd -PathType Leaf) { $tar = $bsd }
+    }
+    if ($tar) { & $tar -xf $zip -C $unpack 2> $null }
     if (-not (Test-Path -LiteralPath (Join-Path $tools 'python.exe') -PathType Leaf)) {
         try { Expand-Archive -LiteralPath $zip -DestinationPath $unpack -Force -ErrorAction Stop } catch { }
     }
