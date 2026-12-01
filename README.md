@@ -42,7 +42,7 @@ ochranou poradí samo, a když ne, zákaznice pošle Marcele soubor `diagnostika
 2. `"<program>" plugin marketplace add https://raw.githubusercontent.com/digitalni-mama-marcela/reel-studio/main/.claude-plugin/marketplace.json`
    Když už marketplace `digitalni-mama-marcela` přidaný je (studio tu už bylo), tenhle krok přeskoč.
 3. `"<program>" plugin install reel-studio@digitalni-mama-marcela --scope user`
-   Stáhne ZIP (asi 15 MB). Když skončí chybou s gitem, adresu v kroku 2 jsi nepřidal přesně, oprav ji.
+   Stáhne ZIP (asi 3 MB). Když skončí chybou s gitem, adresu v kroku 2 jsi nepřidal přesně, oprav ji.
 4. Najdi nainstalovanou složku pluginu: `~/.claude/plugins/cache/digitalni-mama-marcela/reel-studio/<verze>/`
    (nejvyšší verze). Přečti si v ní `skills/instalace/SKILL.md` a hned podle něj pokračuj v instalaci, jako by
    `${CLAUDE_PLUGIN_ROOT}` byla ta složka. Krok 4b (automatické aktualizace) nevynechávej.

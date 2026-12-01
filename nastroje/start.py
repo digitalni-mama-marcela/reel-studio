@@ -490,10 +490,26 @@ def stahni_ffmpeg(druh, zdroje=None, verze=None):
             _nahrad(zdroj, cil / jmeno)
     finally:
         shutil.rmtree(docasna, ignore_errors=True)
-    if not ffmpeg_jede(*vlastni_ffmpeg()):
+    if not ffmpeg_jede_po_stazeni():
         return False, ("Stažený ffmpeg %s nejde spustit. Na Windows ho mohl zablokovat antivirus nebo "
                        "Smart App Control." % verze)
     return True, "ffmpeg %s je připravený (vlastní kopie studia)." % verze
+
+
+# Čerstvě stažený program Windows nebo antivirus chvíli kontroluje a první spuštění může selhat, i když za pár
+# vteřin půjde (OVĚŘENO na snímcích studentky 30. 11. 2026: stažený Python napoprvé nešel spustit, potom ano).
+# Než se řekne „zablokováno“, počká se a zkusí to ještě. Skutečně zablokovaný soubor to jen o pár vteřin zdrží.
+POKUSY_PO_STAZENI = 4
+CEKANI_PO_STAZENI_S = 4.0
+
+
+def ffmpeg_jede_po_stazeni():
+    for pokus in range(POKUSY_PO_STAZENI):
+        if ffmpeg_jede(*vlastni_ffmpeg()):
+            return True
+        if pokus < POKUSY_PO_STAZENI - 1:
+            time.sleep(CEKANI_PO_STAZENI_S)
+    return False
 
 
 def stahni_ffmpeg_sac(druh, tise=False):
@@ -588,7 +604,7 @@ def prostredi():
         env.setdefault("HF_HUB_DISABLE_XET", "1")
     env["PYTHONPATH"] = str(TADY) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env["PYTHONIOENCODING"] = "utf-8"
-    env["PYTHONUTF8"] = "1"                                   # soubory i výstup ffmpegu v UTF-8 (jména s háčky, např. C:\Users\Verča)
+    env["PYTHONUTF8"] = "1"                                   # soubory i výstup ffmpegu v UTF-8 (jména s háčky, např. C:\Users\Žofka)
     env["REEL_STUDIO_DATA"] = str(data)
     if (slozka_ukazek() / ".hotovo").is_file():
         env["REEL_STUDIO_UKAZKY"] = str(slozka_ukazek())
@@ -743,6 +759,25 @@ def zapis_diagnostiku(zpravy):
         return None
 
 
+def vypis_diagnostiku(cil):
+    """Obsah diagnostiky se vypíše rovnou do výstupu. Aplikace Claude neotevře soubor mimo složku svého sezení (zákaznice
+    to 1. 12. 2026 zkusila a viděla jen "This file is outside this session's folders"), takže soubor poslat nemůže.
+    Claude text ukáže v odpovědi a zákaznice ho zkopíruje do e-mailu Marcele. Žádná videa v něm nejsou."""
+    if not cil:
+        return
+    try:
+        radky = Path(cil).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    print("STATUS diagnostika: the lines between the two markers are what Marcela needs. Show them to the customer in your "
+          "reply, in a code block, and tell her to copy them into her e-mail to Marcela. Do not ask her to find the file %s: "
+          "the Claude app cannot open files outside its own folder." % Path(cil).name, flush=True)
+    print("----- diagnostika -----")
+    for r in radky[:80]:
+        print(r[:300])
+    print("----- konec diagnostiky -----", flush=True)
+
+
 def priprava_krok():
     """Krok priprava: prostředí, ffmpeg a zkouška knihoven. Se Smart App Control, když Windows zablokuje soubory
     některé knihovny, se jednou zkusí starší sada knihoven (SADY_SAC). Nikdy se nic nevypíná."""
@@ -771,6 +806,7 @@ def priprava_krok():
             print("⚠️ Některý krok reelu na tomhle počítači nejspíš spadne. Nic nevypínej a nic v zabezpečení neměň. "
                   "Udělej: pošli Marcele soubor %s (údaje o počítači a o chybě, žádná videa); ostatní věci studia "
                   "jedou dál." % (cil or "diagnostika ze složky prostředí studia"))
+            vypis_diagnostiku(cil)
         u_ok, u_zprava = priprav_ukazky()
         print(("✅ " if u_ok else "ℹ️ ") + u_zprava)
         print("✅ Příprava prostředí: hotovo.")
@@ -781,6 +817,7 @@ def priprava_krok():
               "ochraně Smart App Control: studio s ní umí pracovat. Udělej: spusť přípravu ještě jednou. Když skončí "
               "stejně, pošli Marcele soubor %s (jsou v něm údaje o počítači a o chybě, žádná videa)." %
               (cil or "diagnostika-windows.txt ze složky prostředí studia"))
+        vypis_diagnostiku(cil)
     elif not any("Udělej:" in z for _, z in zpravy):
         print("🔴 Příprava prostředí se nepovedla. Udělej: spusť přípravu znovu. Když to skončí stejně, "
               "pošli Marcele tenhle výpis.")
@@ -901,6 +938,7 @@ def main(argv):
         print("🔴 Krok %s spadl uvnitř knihovny (kód %s), ne kvůli tvému videu. Nic nevypínej a nic v zabezpečení neměň. "
               "Udělej: spusť ten krok ještě jednou. Když to dopadne stejně, pošli Marcele soubor %s (jsou v něm údaje o "
               "počítači, žádná videa)." % (argv[0], kod, cil or "diagnostika ze složky prostředí studia"))
+        vypis_diagnostiku(cil)
     return kod
 
 

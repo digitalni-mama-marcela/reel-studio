@@ -236,8 +236,8 @@ def kontrola_cesty(cesta):
     if " " in s:
         zvlastnosti.append("mezery")
     if zvlastnosti:
-        return vysledek("cesta", INFO, "Cesta obsahuje %s. Nástroje to musí zvládnout (test T10)." %
-                        " a ".join(zvlastnosti), None, {"cesta": s})
+        return vysledek("cesta", INFO, "Cesta obsahuje %s. Studio to zvládne (ověřeno na Windows), nic "
+                        "přesouvat ani přejmenovávat nemusíš." % " a ".join(zvlastnosti), None, {"cesta": s})
     return vysledek("cesta", OK, "Cesta nemá diakritiku ani mezery.", None, {"cesta": s})
 
 

@@ -1,7 +1,7 @@
 """Zkouška skutečných funkcí při instalaci: umí studio na TOMHLE počítači opravdu pracovat se soubory?
 
 Proč: knihovny jdou načíst a instalace vypadá zeleně, ale první skutečná práce se souborem spadne (cesta s diakritikou,
-zamčený soubor, chybějící písmo). Tak to bylo u Smart App Control i u uživatelské složky C:\\Users\\Verča. Tahle zkouška
+zamčený soubor, chybějící písmo). Tak to bylo u Smart App Control i u uživatelské složky C:\\Users\\Žofka. Tahle zkouška
 dělá v malém totéž, co reel: najde obličej, uloží obrázek do složky s diakritikou, vykreslí písmo s háčky, zakóduje
 krátké video přes ffmpeg a načte model masky. Trvá pár sekund a neposílá nic ven.
 

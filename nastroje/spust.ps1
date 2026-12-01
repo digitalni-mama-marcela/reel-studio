@@ -19,9 +19,10 @@
 #
 # Smart App Control (Windows 11, "Inteligentni rizeni aplikaci" in Czech): it lets only signed programs and programs
 # Microsoft's cloud already knows run. The studio's own uv and its downloaded Python are neither, so on a PC where it
-# is ON this launcher does not use uv at all. It installs the SIGNED Python 3.12 from python.org for this Windows user
-# only (no admin rights, into <data>\python-podepsany, signature checked before it runs) and start.py builds the
-# studio from it with older, widely used libraries. The same route is the safety net when the studio's own uv or
+# is ON this launcher does not use uv at all. It gets the SIGNED Python 3.12 for this Windows user only (no admin
+# rights, into <data>\python-podepsany): first as a plain zip (the Python Software Foundation's NuGet package, checked
+# against a SHA-256 and then by the signature of its programs), and only when that fails with the python.org installer
+# (signature checked before it runs). start.py then builds the studio from it with older, widely used libraries. The same route is the safety net when the studio's own uv or
 # Python will not start for any other reason (another security program). Nothing here ever turns Smart App Control
 # off, and nobody should: it protects the PC. Written to work in PowerShell's Constrained Language Mode too (only
 # cmdlets, no .NET method calls in that route), which unsigned scripts may get under Smart App Control. NOT TESTED
@@ -79,6 +80,16 @@ function Get-Sha256([string]$Path) {
 # ---- Smart App Control and the signed Python -------------------------------------------------------------
 $SignedPyVersion = '3.12.10'    # the last 3.12 with a Windows installer on python.org
 $SignedPyUrl = "https://www.python.org/ftp/python/$SignedPyVersion/python-$SignedPyVersion-amd64.exe"
+# The same Python as a plain zip: the NuGet package "python", published by the Python Software Foundation. No installer,
+# no entry in Windows, no Package Cache, nothing for a half-finished earlier install to get in the way of. Everything in
+# it is signed by the Python Software Foundation (checked 1 Dec 2026: 33 programs and libraries, the 6 unsigned files
+# are pip's launcher stubs, which the studio never starts). 14,515,433 bytes, the same from both addresses.
+# Added after a real PC (a student, 1 Dec 2026) failed in the python.org installer with code 3 (0x80070003, core.msi missing
+# from the Package Cache): the same version of that installer, run again, only repairs the earlier install it finds.
+# The installer stays as the second way.
+$SignedPyZipUrls = @("https://api.nuget.org/v3-flatcontainer/python/${SignedPyVersion}/python.${SignedPyVersion}.nupkg",
+                     "https://www.nuget.org/api/v2/package/python/${SignedPyVersion}")
+$SignedPyZipSha256 = '0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8'
 $SignedPyDir = Join-Path $Data 'python-podepsany'
 $SignedMarker = Join-Path $Data 'jede-podepsany'
 $script:SignedPy = $null
@@ -126,6 +137,53 @@ function Save-Download([string]$Url, [string]$To) {
     return $false
 }
 
+function Test-PyComplete([string]$Py) {
+    # What the studio build needs besides starting: TLS (pip downloads), ctypes, sqlite, and venv with its bundled pip.
+    # Each of these loads signed libraries from the Python folder, so a blocked one shows up here and not half way
+    # through the build.
+    try {
+        & $Py -c 'import ssl, ctypes, sqlite3, venv, ensurepip' *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false }
+}
+
+function Get-Sha256Cmdlet([string]$Path) {
+    # Get-FileHash is a cmdlet, so it works in Constrained Language Mode too; the .NET way is the second choice.
+    try {
+        $h = Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop
+        if ($h -and $h.Hash) { return [string]$h.Hash }
+    } catch { }
+    return (Get-Sha256 $Path)
+}
+
+function Remove-Tree([string]$Path) {
+    # Deletes a file or folder. When Windows or an antivirus still holds something in it, the folder is renamed out of
+    # the way instead, so the next step finds the place free.
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    for ($try = 1; $try -le 3; $try++) {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        Start-Sleep -Seconds 2
+    }
+    $stamp = Get-Date -Format 'yyyyMMddHHmmss'
+    Rename-Item -LiteralPath $Path -NewName ((Split-Path -Leaf $Path) + '.old-' + $stamp) -ErrorAction SilentlyContinue
+}
+
+function Write-LogTail([string]$Path) {
+    # The interesting lines of the installer log, printed right here: the customer cannot open files outside the folder
+    # of her Claude session, so nobody should have to find or send the log. These lines are what Marcela needs.
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        Write-Output "LOG the installer wrote no log ($Path)"
+        return
+    }
+    try {
+        $all = @(Get-Content -LiteralPath $Path -ErrorAction Stop)
+        $hits = @($all | Select-String -Pattern 'error|fail|0x8|exit code|already|related|resolve|package cache|repair' | ForEach-Object { $_.Line })
+        if ($hits.Count -eq 0) { $hits = $all }
+        $hits | Select-Object -Last 25 | ForEach-Object { Write-Output ('LOG ' + $_.Trim()) }
+    } catch { Write-Output "LOG the log could not be read ($Path)" }
+}
+
 function Find-SignedPython {
     # A python.org Python 3.12 that is signed and starts. Never the Microsoft Store placeholder, never uv's.
     $cands = @((Join-Path $SignedPyDir 'python.exe'))
@@ -150,12 +208,88 @@ function Find-SignedPython {
     return $null
 }
 
-function Install-SignedPython {
-    # Downloads the python.org installer, runs it only when its signature is the Python Software Foundation's,
-    # installs for this Windows user into the studio folder (no admin, no PATH change, no launcher, no shortcuts).
-    # Sets $script:SignedPy; ends the script with a clear line when it cannot.
+function Install-SignedPythonZip {
+    # The signed Python as a plain zip: no installer, nothing registered in Windows. Sets $script:SignedPy when it works.
+    # When it does not, it says why in one STATUS line, leaves nothing half done behind and the installer way takes over.
+    $zip = Join-Path $Data "python-${SignedPyVersion}.zip"
+    $unpack = Join-Path $Data 'python-podepsany.unpack'
+    foreach ($left in @($zip, $unpack)) { Remove-Tree $left }
+    $ok = $false
+    foreach ($url in $SignedPyZipUrls) {
+        for ($try = 1; $try -le 2 -and -not $ok; $try++) {
+            if ($try -gt 1) {
+                Write-Output "STATUS python: the download did not finish, trying again (attempt $try of 2)"
+                Start-Sleep -Seconds 3
+            }
+            $ok = (Save-Download $url $zip)
+            if ($ok) { $ok = ((Get-Item -LiteralPath $zip).Length -gt 10000000) }
+            if ((-not $ok) -and (Test-Path -LiteralPath $zip)) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+        }
+        if ($ok) { break }
+    }
+    if (-not $ok) {
+        Write-Output 'STATUS python: the zip could not be downloaded (nuget.org not reachable?)'
+        return
+    }
+    $hash = Get-Sha256Cmdlet $zip
+    if ((-not $hash) -or ($hash -ne $SignedPyZipSha256)) {
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        Write-Output 'STATUS python: the zip did not pass its checksum (or the checksum could not be computed), so it was not used'
+        return
+    }
+    New-Item -ItemType Directory -Force -Path $unpack | Out-Null
+    $tools = Join-Path $unpack 'tools'
+    $tar = Get-Command tar -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($tar) { & $tar.Source -xf $zip -C $unpack 2> $null }
+    if (-not (Test-Path -LiteralPath (Join-Path $tools 'python.exe') -PathType Leaf)) {
+        try { Expand-Archive -LiteralPath $zip -DestinationPath $unpack -Force -ErrorAction Stop } catch { }
+    }
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath (Join-Path $tools 'python.exe') -PathType Leaf)) {
+        Remove-Tree $unpack
+        Write-Output 'STATUS python: the zip could not be unpacked'
+        return
+    }
+    # A leftover folder of an earlier try (the installer, or a cut-off unpack) is cleared away first
+    Remove-Tree $SignedPyDir
+    $moved = $false
+    for ($try = 1; $try -le 5 -and -not $moved; $try++) {
+        if ($try -gt 1) { Start-Sleep -Seconds 3 }
+        Move-Item -LiteralPath $tools -Destination $SignedPyDir -ErrorAction SilentlyContinue
+        $moved = (Test-Path -LiteralPath (Join-Path $SignedPyDir 'python.exe') -PathType Leaf)
+    }
+    Remove-Tree $unpack
+    if (-not $moved) {
+        Write-Output "STATUS python: the unpacked Python could not be moved into $SignedPyDir"
+        return
+    }
+    $py = Join-Path $SignedPyDir 'python.exe'
+    $dll = Join-Path $SignedPyDir 'python312.dll'
+    $sigOk = $false
+    $runs = $false
+    # A freshly written program may fail to start for a few seconds while Windows or an antivirus checks it. Wait and retry.
+    for ($try = 1; $try -le 5 -and -not $runs; $try++) {
+        if ($try -gt 1) {
+            Write-Output "STATUS python: the new Python does not start yet, waiting and trying again (attempt $try of 5)"
+            Start-Sleep -Seconds 6
+        }
+        if (-not $sigOk) { $sigOk = ((Test-PsfSigned $py) -and (Test-PsfSigned $dll)) }
+        if ($sigOk) { $runs = ((Test-PyRuns $py) -and (Test-PyComplete $py)) }
+    }
+    if (-not $runs) {
+        Write-Output "STATUS python: the zip Python cannot be used here (PSF signature valid: $sigOk, starts: $runs)"
+        Remove-Tree $SignedPyDir
+        return
+    }
+    try { Set-Content -LiteralPath (Join-Path $SignedPyDir 'zdroj.txt') -Value "python $SignedPyVersion from the NuGet zip, sha256 $SignedPyZipSha256" -ErrorAction Stop } catch { }
+    $script:SignedPy = $py
+}
+
+function Install-SignedPythonInstaller {
+    # The python.org installer, the second way. Downloads it, runs it only when its signature is the Python Software
+    # Foundation's, installs for this Windows user into the studio folder (no admin, no PATH change, no launcher, no
+    # shortcuts). Sets $script:SignedPy; ends the script with a clear line when it cannot.
     Write-Output 'STATUS python: getting the signed Python 3.12 from python.org (about 27 MB, one time, only for this Windows user, no admin rights)'
-    try { New-Item -ItemType Directory -Force -Path $Data | Out-Null } catch { Stop-Missing 'python' "could not create $Data" }
     $installer = Join-Path $Data "python-$SignedPyVersion-amd64.exe"
     if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }
     $ok = $false
@@ -178,18 +312,44 @@ function Install-SignedPython {
     $proc = Start-Process -FilePath $installer -ArgumentList $installArgs -Wait -PassThru
     Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
     if (($proc.ExitCode -ne 0) -and ($proc.ExitCode -ne 3010)) {
-        Stop-Missing 'python' "the signed Python installer ended with code $($proc.ExitCode); log: ${log}. Send this output to Marcela. Do NOT turn Smart App Control off"
+        Write-LogTail $log
+        $hint = ''
+        if ($proc.ExitCode -eq 3) { $hint = ' Code 3 means an earlier Python 3.12.10 from python.org is half installed on this PC and its files are missing from the Package Cache; do not try to repair it by hand.' }
+        Stop-Missing 'python' "both ways to get the signed Python failed: the zip (see the STATUS lines above) and the python.org installer, which ended with code $($proc.ExitCode).${hint} The LOG lines above are what Marcela needs: put them in the message to her, the customer does not have to find any file. Do NOT turn Smart App Control off"
     }
     $py = Join-Path $SignedPyDir 'python.exe'
     $exists = Test-Path -LiteralPath $py -PathType Leaf
     $sigOk = $false
     $runs = $false
-    if ($exists) { $sigOk = Test-PsfSigned $py }
-    if ($sigOk) { $runs = Test-PyRuns $py }
+    # A freshly written program may fail to start for a few seconds while Windows or an antivirus checks it (seen on a
+    # real PC on 30 Nov 2026: a just-downloaded Python did not start, then did). Wait and retry before giving up.
+    for ($try = 1; $try -le 5 -and -not $runs; $try++) {
+        if ($try -gt 1) {
+            Write-Output "STATUS python: the new Python does not start yet, waiting and trying again (attempt $try of 5)"
+            Start-Sleep -Seconds 6
+        }
+        $exists = Test-Path -LiteralPath $py -PathType Leaf
+        if ($exists -and -not $sigOk) { $sigOk = Test-PsfSigned $py }
+        if ($sigOk) { $runs = Test-PyRuns $py }
+    }
     if (-not $runs) {
-        Stop-Missing 'python' "the signed Python was installed but cannot be used (python.exe present: $exists, PSF signature valid: $sigOk, starts: $runs, installer code: $($proc.ExitCode)); log: ${log}. Send this output to Marcela. Do NOT turn Smart App Control off"
+        Write-LogTail $log
+        Stop-Missing 'python' "the signed Python was installed but cannot be used (python.exe present: $exists, PSF signature valid: $sigOk, starts: $runs, installer code: $($proc.ExitCode)). The LOG lines above are what Marcela needs: put them in the message to her, the customer does not have to find any file. Do NOT turn Smart App Control off"
     }
     $script:SignedPy = $py
+}
+
+function Install-SignedPython {
+    # The signed Python for this Windows user, into the studio folder. First as a plain zip, then, when that does not
+    # work here, with the python.org installer. REEL_STUDIO_PODEPSANY_BEZ_ZIPU=1 (tests) goes straight to the installer.
+    try { New-Item -ItemType Directory -Force -Path $Data | Out-Null } catch { Stop-Missing 'python' "could not create $Data" }
+    if (-not $env:REEL_STUDIO_PODEPSANY_BEZ_ZIPU) {
+        Write-Output 'STATUS python: getting the signed Python 3.12 as a zip (about 15 MB, one time, only for this Windows user, no admin rights, no installer)'
+        Install-SignedPythonZip
+        if ($script:SignedPy) { return }
+        Write-Output 'STATUS python: the zip way did not work on this PC, trying the python.org installer instead'
+    }
+    Install-SignedPythonInstaller
 }
 
 function Start-WithSignedPython([string]$Why) {
