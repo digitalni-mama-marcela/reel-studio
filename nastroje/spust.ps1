@@ -148,10 +148,20 @@ function Test-PyComplete([string]$Py) {
 }
 
 function Get-Sha256Cmdlet([string]$Path) {
-    # Get-FileHash is a cmdlet, so it works in Constrained Language Mode too; the .NET way is the second choice.
+    # Three ways, because each one fails somewhere: Get-FileHash is a script in Windows PowerShell 5.1 and does not run
+    # when a session is forced into Constrained Language Mode (the CI test does that; a real Smart App Control trusts
+    # Microsoft's own scripts); .NET method calls are not allowed in that mode at all; certutil is a Windows program
+    # signed by Microsoft and works everywhere.
     try {
         $h = Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop
         if ($h -and $h.Hash) { return [string]$h.Hash }
+    } catch { }
+    try {
+        $out = @(& certutil.exe -hashfile $Path SHA256 2> $null)
+        foreach ($line in $out) {
+            $clean = ([string]$line).Replace(' ', '').Trim()
+            if ($clean -match '^[0-9a-fA-F]{64}$') { return $clean }
+        }
     } catch { }
     return (Get-Sha256 $Path)
 }
@@ -234,7 +244,7 @@ function Install-SignedPythonZip {
     $hash = Get-Sha256Cmdlet $zip
     if ((-not $hash) -or ($hash -ne $SignedPyZipSha256)) {
         Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-        Write-Output 'STATUS python: the zip did not pass its checksum (or the checksum could not be computed), so it was not used'
+        Write-Output "STATUS python: the zip did not pass its checksum (computed: $hash), so it was not used"
         return
     }
     New-Item -ItemType Directory -Force -Path $unpack | Out-Null

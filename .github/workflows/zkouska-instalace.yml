@@ -600,6 +600,25 @@ jobs:
           if ($sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') { throw 'python.exe nemá podpis Python Software Foundation' }
           "OK: $($sig.SignerCertificate.Subject)"
 
+      # Studentka měla před tím starší verzi studia: v její složce zůstalo prostředí z dřívějška (venv s Pythonem, který Windows
+      # zablokoval, a otisk požadavků jiné verze). Příprava ho musí přepsat, ne se o něj zastavit.
+      - name: 5a Stary rozbity venv z drivejsi verze studia
+        shell: pwsh
+        run: |
+          $v = Join-Path $env:REEL_STUDIO_DATA 'venv'
+          New-Item -ItemType Directory -Force -Path (Join-Path $v 'Scripts') | Out-Null
+          Copy-Item "$env:WINDIR\System32\whoami.exe" (Join-Path $v 'Scripts\python.exe')
+          Set-Content (Join-Path $v 'pyvenv.cfg') 'home = C:\neexistuje'
+          Set-Content (Join-Path $env:REEL_STUDIO_DATA 'venv-pozadavky.txt') 'stary otisk'
+          "pripraveno: venv s cizim python.exe a starym otiskem"
+
+      - name: 5b Priprava prepise rozbity venv a projde
+        run: |
+          $STUDIO priprava | tee priprava-po-rozbitem.txt
+          grep -q "Příprava prostředí: hotovo" priprava-po-rozbitem.txt
+          grep -q "Knihovny studia jdou načíst" priprava-po-rozbitem.txt
+          test -f "$DATA/venv/Scripts/python.exe"
+
       - name: Ulozit vysledky
         if: always()
         run: |
