@@ -40,6 +40,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from ..titulky import BOK, FPS, SIRKA, VYSKA, pismo
+from ..nahrad import nahrad
 
 NASTUP_S = 0.30      # délka nástupu (pop nebo zleva)
 VYSTUP_S = 0.25      # délka zmizení
@@ -275,7 +276,7 @@ def _pripravit_video(spec, kontext):
                 docasny.unlink()
             raise ValueError("Video pro vložku %s se nepodařilo připravit (ffmpeg: %s). Zkus ho uložit znovu jako MP4."
                              % (cesta.name, chyba[-1] if chyba else "bez hlášky"))
-        os.replace(docasny, soubor)
+        nahrad(docasny, soubor)
     snimku = soubor.stat().st_size // bajtu
     spec["video"] = {"soubor": str(soubor), "sirka": sirka, "vyska": vyska, "snimku": int(snimku), "fps": FPS}
     spec["vyrez"] = vyrez

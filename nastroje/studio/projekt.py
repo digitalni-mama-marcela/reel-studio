@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from . import hlidana_slova, opravy, strih
+from .nahrad import nahrad
 
 from .cesty import BALICEK  # noqa: E402
 
@@ -174,7 +175,7 @@ def pouzij_upravy(reel, klipy):
     texty = dict(texty)
     texty.update(nove_texty)
     uloz_vyber(reel, vyber, vynechat, texty)
-    os.replace(str(s["pracovni"] / "upravy.json"), str(s["pracovni"] / ("upravy-pouzite-%d.json" % int(time.time()))))
+    nahrad(s["pracovni"] / "upravy.json", s["pracovni"] / ("upravy-pouzite-%d.json" % int(time.time())))
     return vyber, vynechat, texty, u
 
 

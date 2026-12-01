@@ -1,3 +1,17 @@
 {
-  "0.4.202611201125": "Studio se teď instaluje bez programu Git, video z iPhonu v HDR převede samo a knihovna stylů se otevírá přímo u tebe v počítači, výběr si po uložení převezme samo."
+  "0.4.202611201125": "Studio se teď instaluje bez programu Git, video z iPhonu v HDR převede samo a knihovna stylů se otevírá přímo u tebe v počítači, výběr si po uložení převezme samo.",
+  "0.4.202611300925": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611300942": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611301014": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611301019": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611301023": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611301027": "Studio teď funguje i na Windows se zapnutou ochranou Smart App Control (Inteligentní řízení aplikací). Nic vypínat nemusíš, studio si s ní poradí samo.",
+  "0.4.202611301759": "Zkouška: celý reel a všechny efekty v cestě s diakritikou (neopravený stav, má selhat)",
+  "0.4.202611301803": "Oprava: uživatelská složka s háčkem (např. C:\\Users\\Verča) už nerozbije hledání obličeje, model masky ani snímky průletu",
+  "0.4.202611301831": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows",
+  "0.4.202611301836": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows, av 19.0.2",
+  "0.4.202611301852": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows, av 19.0.2",
+  "0.4.202611301856": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows, av 19.0.2",
+  "0.4.202611301857": "Zkouška funkcí při instalaci, zvuk podle hodin souboru (iPhone), první zvuková stopa, instalace jedna najednou, zamčený soubor na Windows, starší ctranslate2 na Windows, av 19.0.2",
+  "0.4.202612011328": "Opraveno: studio funguje i na Windows s háčkem nebo čárkou v názvu uživatelské složky (třeba C:\\Users\\Verča). Odolnější příprava prostředí (zkouška skutečných funkcí na konci, zámek proti dvěma instalacím najednou, čekání na soubor, který chvíli drží antivirus). Videa z iPhonu se zvukem pozdějším než obraz mají střihy přesně na slovech. Na Windows se Smart App Control běží studio z podepsaného Pythonu."
 }

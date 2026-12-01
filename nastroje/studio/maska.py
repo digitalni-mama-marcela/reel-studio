@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 
 from .cesty import koren_balicku
+from .nativni import model_bajty
+from .nahrad import nahrad
 
 MODEL = koren_balicku() / "modely" / "selfie_segmenter.tflite"
 VELIKOST_MODELU_B = 249537                # OVĚŘENO 19. 10. 2026 (karta modelu, stažený soubor)
@@ -37,8 +39,15 @@ def chyba_dostupnosti():
     """Vrátí None, když maska půjde spočítat, jinak českou větu, co chybí."""
     try:
         from ai_edge_litert.interpreter import Interpreter  # noqa: F401
-    except ImportError:
-        return "Chybí balíček ai-edge-litert: nainstaluj ho příkazem uv pip install ai-edge-litert==2.3.0."
+    except ImportError as e:
+        try:
+            from importlib import metadata
+            metadata.version("ai-edge-litert")
+        except Exception:  # noqa: BLE001
+            # Chybí schválně u Macu s procesorem Intel a u zálohy pro Smart App Control (pozadavky-sac-b.txt).
+            return "Balíček ai-edge-litert tu není (pro některé počítače neexistuje). Text se kreslí před osobu."
+        return ("Balíček ai-edge-litert je v počítači, ale nejde načíst (Windows ho možná blokuje, třeba "
+                "Smart App Control): %s. Text se kreslí před osobu." % str(e)[:160])
     if not MODEL.is_file():
         return "Chybí model selfie_segmenter.tflite, má být v %s." % MODEL
     return None
@@ -56,7 +65,7 @@ def nacti_model():
         raise RuntimeError(chyba)
     from ai_edge_litert.interpreter import Interpreter
     vlaken = max(1, min(4, os.cpu_count() or 1))
-    it = Interpreter(model_path=str(MODEL), num_threads=vlaken)
+    it = Interpreter(model_content=model_bajty(MODEL), num_threads=vlaken)     # obsah, ne cesta (diakritika ve Windows)
     it.allocate_tensors()
     vstup, vystup = it.get_input_details()[0], it.get_output_details()[0]
     tvar = [int(x) for x in vstup["shape"]]
@@ -220,7 +229,7 @@ class Maska:
                 raise RuntimeError("Hlavička cache masky má jinou délku, než se čekalo (%d snímků)." % zapsano)
         if self.cache.exists():
             self.cache.unlink()
-        docasny.replace(self.cache)
+        nahrad(docasny, self.cache)
         if hlaseni:
             hlaseni("Maska osoby: 100 %% (%d snímků), uloženo do %s" % (zapsano, self.cache.name))
         self._data = np.load(str(self.cache), mmap_mode="r")

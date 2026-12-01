@@ -38,6 +38,8 @@ V textech pro `--veta`, `--hook` a `--kod` nepoužívej rovné uvozovky `"`, pi�
 Anglické řádky `STATUS …` ve výpisu jsou jen pro tebe, zákaznici je neříkej.
 
 Když spouštěč skončí červeně (🔴) a radí „spusť nejdřív instalaci“, použij dovednost `instalace`.
+Ochranu Windows (Smart App Control, Defender, firewall) nikdy nevypínej ani nenavrhuj vypnout, Zabezpečení Windows neotevírej a nezapínej kvůli tomu ovládání počítače. Postup je v dovednosti `instalace`, část „Bezpečnost počítače“.
+Kdyby krok střihu skončil chybou o zablokovaném souboru („Application Control policy has blocked this file“, „Zásady řízení aplikací zablokovaly soubor“, „DLL load failed“), spusť `priprava` (ta zkusí starší verze knihoven a ffmpeg sama) a potom krok znovu. Nic nevypínej.
 Složka Reely je v nastavení zákaznice (`~/Reely`, pokud si při instalaci nevybrala jinou). Nikdy ne na Ploše,
 v Dokumentech, v iCloudu ani v OneDrive.
 

@@ -8,9 +8,14 @@ on:
   push:
     branches: ['zkouska-*']
   workflow_dispatch:
+    inputs:
+      jen_sac:
+        description: 'ano = jen úloha sac-windows (rychlá zkouška cesty pro Smart App Control)'
+        default: 'ne'
 
 jobs:
   zkouska:
+    if: ${{ github.event.inputs.jen_sac != 'ano' }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +69,8 @@ jobs:
         run: |
           $STUDIO priprava | tee priprava.txt
           grep -q "Příprava prostředí: hotovo" priprava.txt
+          # zkouška skutečných funkcí (obličej, obrázky, písma, ffmpeg, maska): knihovny jdou načíst i tehdy, když první práce se souborem spadne
+          grep -q "Zkouška funkcí: vše v pořádku" priprava.txt
 
       - name: 2b Model prepisu na pozadi
         run: |
@@ -177,6 +184,29 @@ jobs:
             -show_entries stream=pix_fmt,color_transfer -of csv=p=0 "$R/PRACOVNI/klip-1/video-pripravene.mp4" | tee hdr-vysledek.txt
           grep -q "yuv420p,bt709" hdr-vysledek.txt
 
+      - name: 8b iPhone se zvukem pozdeji nez obraz a druhou zvukovou stopou
+        run: |
+          # iPhone: video z Fotek má zvuk, který začíná až 0,7 s po obrazu, a nové iPhony mají druhou (prostorovou) zvukovou stopu
+          # s příznakem výchozí. Slova se musí časovat podle hodin souboru (první slovo po 0,7 s) a ffmpeg nesmí spadnout na druhé stopě.
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          DATA=$($STUDIO kde | grep '^Prostředí a modely:' | cut -d' ' -f4- | tr -d '\r')
+          if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
+          "$FF" -y -v error -i "$VIDEO" -vn -c:a pcm_s16le "$RUNNER_TEMP/rec.wav"
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=10" -itsoffset 0.7 -i "$RUNNER_TEMP/rec.wav" \
+            -f lavfi -i "sine=frequency=300:duration=10,aformat=channel_layouts=5.1" \
+            -map 0:v -map 1:a -map 2:a -disposition:a:0 0 -disposition:a:1 default \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "iPhone zvuk" | tee zaloz-zvuk.txt
+          R2=$(tail -1 zaloz-zvuk.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO kontrola-videa --reel "$R2"
+          $STUDIO prepis --reel "$R2"
+          # Whisper u prvního slova posouvá začátek o odstup od ticha (až 0,4 s), proto se porovná konec posledního slova s kontrolou:
+          # stejná řeč bez posunu (první reel) musí skončit o 0,7 s dřív než řeč s posunutým zvukem (bez opravy by rozdíl byl kolem nuly).
+          # Naměřeno na Macu se skutečným přepisem: rozdíl 0,71 s.
+          R0="${R:-$(tail -1 zaloz.txt | tr -d '\r')}"
+          "$PY" -c "import json,sys; f=lambda d: json.load(open(d+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8'))['vety'][-1]['slova'][-1]['end']; a=f(sys.argv[2]); b=f(sys.argv[1]); print('control',a,'iphone',b,'diff',round(b-a,2)); sys.exit(0 if 0.5<=b-a<=0.9 else 1)" "$R2" "$R0"
+
       # Jen na zkušebních větvích (main zůstává rychlá): každý efekt a styl z knihovny do hotového videa, snímky v artefaktu.
       - name: 9 Vsechny efekty a styly z knihovny
         if: startsWith(github.ref_name, 'zkouska-')
@@ -194,8 +224,262 @@ jobs:
           path: vysledky
           if-no-files-found: warn
 
+  # Cesta pro Windows se Smart App Control (30. 11. 2026): spouštěč místo uv a vlastního Pythonu použije podepsaný Python
+  # z python.org a studio se postaví přes python -m venv a pip ze zamčené sady knihoven. Smart App Control na tomhle počítači
+  # zapnutý není (obyčejný server GitHubu), cesta se vynutí proměnnou REEL_STUDIO_SAC=on. Zkouší se tím všechno kromě
+  # toho, co skutečně zablokuje Windows: stažení a ověření podpisu, tichá instalace, venv, pip, sada A, ffmpeg, přepis.
+  # Složka studia má schválně mezery a diakritiku (jako profil Dany Marie Staňkové): to u nás na Windows nikdy nikdo nezkoušel.
+  # Smart App Control dává nepodepsaným skriptům omezený režim PowerShellu (Constrained Language Mode). Ten se tu napodobí
+  # proměnnou __PSLockdownPolicy=4 (podle Microsoftu jen pro zkoušky) a spouštěč i zvukový hook se v něm zkusí taky.
+  sac-windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      REEL_STUDIO_SAC: 'on'
+      REEL_STUDIO_PODEPSANY_JEN_VLASTNI: '1'     # na serveru je už nějaký Python z python.org: zkoušíme i vlastní instalaci
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schovat predinstalovane nastroje
+        shell: pwsh
+        run: |
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      # Studentka s háčkem v uživatelském jménu (C:\Users\Verča): data studia I samotný plugin (~/.claude/plugins/cache/...)
+      # leží v cestě s diakritikou. Nativní knihovny (OpenCV, TFLite) si takovou cestu na Windows neumí přečíst, proto
+      # se plugin zkopíruje do složky s diakritikou a spouští se odtud přes obal bez mezer v cestě.
+      - name: Slozka studia s mezerami a diakritikou
+        run: |
+          U="$USERPROFILE\\Složka Dana Maria Staňková"
+          D="$U\\.claude-reel-studio"
+          P="$U\\plugin"
+          mkdir -p "$(cygpath -u "$U")"
+          cp -r "$GITHUB_WORKSPACE" "$(cygpath -u "$P")"
+          printf '%s\n' '& "$env:PLUGIN_DIR\nastroje\spust.ps1" @args' 'exit $LASTEXITCODE' > "$RUNNER_TEMP/studio-obal.ps1"
+          echo "PLUGIN_DIR=$P" >> "$GITHUB_ENV"
+          echo "REEL_STUDIO_DATA=$D" >> "$GITHUB_ENV"
+          echo "STUDIO=powershell -NoProfile -ExecutionPolicy Bypass -File $RUNNER_TEMP/studio-obal.ps1" >> "$GITHUB_ENV"
+          echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
+          echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
+
+      - name: 1 Kontrola pocitace (podepsany Python misto uv)
+        run: |
+          mkdir -p "$REELY"
+          $STUDIO kontrola --slozka "$REELY" | tee kontrola.txt
+          grep -q "STATUS sac: Smart App Control is ON" kontrola.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola.txt
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola.txt
+          grep -q "Máš zapnutou ochranu Smart App Control" kontrola.txt
+          grep -q "uv tady není potřeba" kontrola.txt
+          if grep -q "STATUS uv" kontrola.txt; then echo "uv se nemělo stahovat"; exit 1; fi
+          test -f "$DATA/python-podepsany/python.exe"
+
+      - name: 2 Priprava (sada A, ffmpeg)
+        run: |
+          $STUDIO priprava | tee priprava.txt
+          grep -q "Příprava prostředí: hotovo" priprava.txt
+          # sada A má projít, na zálohu B se jde jen kvůli blokaci
+          if grep -q "sada B" priprava.txt; then echo "přešlo se na sadu B"; exit 1; fi
+          grep -q "Knihovny studia jdou načíst" priprava.txt
+          # zkouška skutečných funkcí (obličej, obrázky, písma, ffmpeg, maska) v cestě s diakritikou musí projít
+          grep -q "Zkouška funkcí: vše v pořádku" priprava.txt
+          test -f "$DATA/venv/Scripts/python.exe"
+          # uv ani vlastní Python od uv se do složky studia nedostaly
+          test ! -e "$DATA/uv/uv.exe"
+          test ! -d "$DATA/python"
+
+      - name: 3 Druhe spusteni nic nestahuje a skoncí zeleně
+        run: |
+          $STUDIO priprava | tee priprava2.txt
+          if grep -q "STATUS python: getting\|Stahuju\|Připravuju prostředí" priprava2.txt; then echo "druhé spuštění stahovalo"; exit 1; fi
+          $STUDIO kde | tee kde.txt
+          grep -q "Prostředí a modely" kde.txt
+          $STUDIO model --stav
+
+      - name: 4 Podpis instalatoru se opravdu kontroluje
+        shell: pwsh
+        run: |
+          # cizí (nepodepsaný) soubor se jako instalátor Pythonu nesmí pustit: funkce Test-PsfSigned vrací False
+          $skript = Get-Content -Raw "$env:GITHUB_WORKSPACE/nastroje/spust.ps1"
+          $zacatek = $skript.IndexOf('function Test-PsfSigned')
+          $konec = $skript.IndexOf('function Test-PyRuns')
+          Invoke-Expression $skript.Substring($zacatek, $konec - $zacatek)
+          $cizi = "$env:RUNNER_TEMP\cizi.exe"
+          Copy-Item "$env:WINDIR\System32\whoami.exe" $cizi
+          if (Test-PsfSigned $cizi) { throw 'Test-PsfSigned pustil soubor podepsaný Microsoftem' }
+          $py = "$env:REEL_STUDIO_DATA\python-podepsany\python.exe"
+          if (-not (Test-PsfSigned $py)) { throw 'python.exe z python.org nemá podpis Python Software Foundation' }
+          "OK: cizí podpis neprojde, podpis python.org projde"
+
+      - name: 5 Prepis na zkousku (ctranslate2, onnxruntime, tokenizers opravdu pracuji)
+        run: |
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          TEXT="Ahoj, tohle je zkouška studia. Natáčím krátké video na Instagram. Děkuju, že se díváš."
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; \$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \$s.SetOutputToWaveFile('$RUNNER_TEMP\\hlas.wav'); \$s.Speak('$TEXT'); \$s.Dispose()"
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30" -i "$RUNNER_TEMP/hlas.wav" -shortest \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/Moje video ěščř.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "Zkouška SAC" | tee zaloz.txt
+          R=$(tail -1 zaloz.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R" "$RUNNER_TEMP/Moje video ěščř.mp4"
+          $STUDIO kontrola-videa --reel "$R"
+          $STUDIO prepis --reel "$R" | tee prepis.txt
+          # HF_HUB_DISABLE_XET: model se stáhl obyčejně, bez nativní knihovny hf_xet
+          ls "$R/PRACOVNI" | head -20
+          $STUDIO model --stav | tee model-stav.txt
+          grep -q "STATUS model turbo: hotovo" model-stav.txt
+          echo "R=$R" >> "$GITHUB_ENV"
+
+      - name: 5b iPhone se zvukem pozdeji nez obraz a druhou zvukovou stopou
+        run: |
+          # iPhone: video z Fotek má zvuk, který začíná až 0,7 s po obrazu, a nové iPhony mají druhou (prostorovou) zvukovou stopu
+          # s příznakem výchozí. Slova se musí časovat podle hodin souboru (první slovo po 0,7 s) a ffmpeg nesmí spadnout na druhé stopě.
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          DATA=$($STUDIO kde | grep '^Prostředí a modely:' | cut -d' ' -f4- | tr -d '\r')
+          if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
+          "$FF" -y -v error -i "$RUNNER_TEMP/Moje video ěščř.mp4" -vn -c:a pcm_s16le "$RUNNER_TEMP/rec.wav"
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30:duration=10" -itsoffset 0.7 -i "$RUNNER_TEMP/rec.wav" \
+            -f lavfi -i "sine=frequency=300:duration=10,aformat=channel_layouts=5.1" \
+            -map 0:v -map 1:a -map 2:a -disposition:a:0 0 -disposition:a:1 default \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "iPhone zvuk" | tee zaloz-zvuk.txt
+          R2=$(tail -1 zaloz-zvuk.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R2" "$RUNNER_TEMP/iphone-zvuk.mp4"
+          $STUDIO kontrola-videa --reel "$R2"
+          $STUDIO prepis --reel "$R2"
+          # Whisper u prvního slova posouvá začátek o odstup od ticha (až 0,4 s), proto se porovná konec posledního slova s kontrolou:
+          # stejná řeč bez posunu (první reel) musí skončit o 0,7 s dřív než řeč s posunutým zvukem (bez opravy by rozdíl byl kolem nuly).
+          # Naměřeno na Macu se skutečným přepisem: rozdíl 0,71 s.
+          R0="${R:-$(tail -1 zaloz.txt | tr -d '\r')}"
+          "$PY" -c "import json,sys; f=lambda d: json.load(open(d+'/PRACOVNI/klip-1/prepis.json',encoding='utf-8'))['vety'][-1]['slova'][-1]['end']; a=f(sys.argv[2]); b=f(sys.argv[1]); print('control',a,'iphone',b,'diff',round(b-a,2)); sys.exit(0 if 0.5<=b-a<=0.9 else 1)" "$R2" "$R0"
+
+      - name: 6 Cely reel s diakritikou v ceste (navrh, plan, vzhled s hledanim obliceje)
+        run: |
+          $STUDIO navrh --reel "$R"
+          $STUDIO nahled --reel "$R" --bez-editoru
+          $STUDIO plan --reel "$R"
+          $STUDIO vzhled --reel "$R" --plan --zoom
+          ls -la "$R/VYSTUP"
+          mkdir -p vysledky-sac && cp "$R"/VYSTUP/*.mp4 vysledky-sac/
+          ls vysledky-sac/*.mp4
+
+      # Jen na zkušebních větvích: každý efekt a styl z knihovny (maska za hlavou, průlet, písma) v cestě s diakritikou
+      - name: 7 Vsechny efekty a styly z knihovny (cesta s diakritikou)
+        if: startsWith(github.ref_name, 'zkouska-')
+        run: |
+          PY="$DATA/venv/Scripts/python.exe"
+          "$PY" "$GITHUB_WORKSPACE/.github/zkouska/vsechny_efekty.py" "$R" vysledky-sac/efekty $STUDIO
+
+      - name: Ulozit vysledky
+        if: always()
+        run: |
+          # soubory ze složky studia se musí nejdřív zkopírovat do pracovní složky, odtud je krok nahrávání vezme
+          mkdir -p vysledky-sac
+          cp *.txt vysledky-sac/ 2>/dev/null || true
+          cp "$DATA/python-instalace.log" "$DATA/diagnostika-windows.txt" vysledky-sac/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zkouska-sac-windows
+          path: vysledky-sac
+          if-no-files-found: warn
+
+  # Totéž v omezeném režimu PowerShellu (Constrained Language Mode), v jakém Smart App Control pouští nepodepsané skripty.
+  # Proměnná __PSLockdownPolicy se na serveru neuplatnila (hlásil FullLanguage), proto obal sníží režim sezení přímo.
+  # Samostatná úloha, ať je počítač čistý: instalátor Pythonu 3.12.10 podruhé do jiné složky jen opraví tu první instalaci
+  # a do nové nic nezapíše (zjištěno zkouškou 30. 11. 2026).
+  sac-windows-clm:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      REEL_STUDIO_SAC: 'on'
+      REEL_STUDIO_PODEPSANY_JEN_VLASTNI: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Schovat predinstalovane nastroje
+        shell: pwsh
+        run: |
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -notmatch 'python|Python|hostedtoolcache|ffmpeg|uv|\.cargo|Strawberry' }
+          "PATH=$($keep -join ';')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Obal omezeneho rezimu
+        run: |
+          D="$USERPROFILE\\Studio v omezeném režimu"
+          echo "REEL_STUDIO_DATA=$D" >> "$GITHUB_ENV"
+          echo "DATA=$(cygpath -u "$D")" >> "$GITHUB_ENV"
+          echo "REELY=$USERPROFILE/Reely zkouška" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/clm-obal.ps1" <<'PS1'
+          param([string]$Skript)
+          $ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'
+          Write-Output ('LANGUAGEMODE: ' + $ExecutionContext.SessionState.LanguageMode)
+          & $Skript @args
+          exit $LASTEXITCODE
+          PS1
+          echo "OBAL=$(cygpath -w "$RUNNER_TEMP")\\clm-obal.ps1" >> "$GITHUB_ENV"
+          echo "SPUSTEC=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\spust.ps1" >> "$GITHUB_ENV"
+          echo "CINK=$(cygpath -w "$GITHUB_WORKSPACE")\\nastroje\\cink.ps1" >> "$GITHUB_ENV"
+
+      - name: 1 Kontrola pocitace v omezenem rezimu (stazeni, podpis, tichá instalace Pythonu)
+        run: |
+          mkdir -p "$REELY"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" kontrola --slozka "$REELY" | tee kontrola-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" kontrola-clm.txt
+          grep -q "STATUS python: getting the signed Python 3.12 from python.org" kontrola-clm.txt
+          grep -q "STATUS python OK (3.12, signed by the Python Software Foundation)" kontrola-clm.txt
+          grep -q "Kontrola skončila zeleně" kontrola-clm.txt
+          test -f "$DATA/python-podepsany/python.exe"
+
+      - name: 2 Priprava v omezenem rezimu (druhe spusteni najde Python, venv, pip, ffmpeg)
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$SPUSTEC" priprava | tee priprava-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" priprava-clm.txt
+          if grep -q "STATUS python: getting" priprava-clm.txt; then echo "Python se instaloval podruhé"; exit 1; fi
+          grep -q "Příprava prostředí: hotovo" priprava-clm.txt
+          grep -q "Knihovny studia jdou načíst" priprava-clm.txt
+
+      - name: 3 Zvukovy hook v omezenem rezimu (musi skoncit 0 a nesmi hlasit chybu)
+        run: |
+          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$OBAL" "$CINK" zacatek > hook-clm.txt 2>&1 || k=$?
+          echo "hook skončil: $k"; cat hook-clm.txt
+          grep -q "LANGUAGEMODE: ConstrainedLanguage" hook-clm.txt
+          test "$k" -eq 0
+          if grep -qi "cannot\|nelze\|exception\|error" hook-clm.txt; then echo "hook v omezeném režimu hlásí chybu"; exit 1; fi
+          # a bez omezeného režimu je to stejné (zvuk se nesmí rozbít tím, že jsme ho opravili)
+          k=0; echo '{}' | powershell -NoProfile -ExecutionPolicy Bypass -File "$CINK" zacatek > hook-plny.txt 2>&1 || k=$?
+          test "$k" -eq 0
+
+      - name: Diagnostika (kdyz neco selhalo)
+        if: failure()
+        run: |
+          ls -la "$DATA" "$DATA/python-podepsany" 2>&1 | head -30 || true
+          echo "--- python-instalace.log (zajímavé řádky)"
+          grep -i -e "TargetDir" -e "InstallAllUsers" -e "exit code" -e "error" -e "already" -e "Detect" "$DATA/python-instalace.log" 2>&1 | head -40 || true
+
+      - name: Ulozit vysledky
+        if: always()
+        run: |
+          mkdir -p vysledky-clm
+          cp *.txt vysledky-clm/ 2>/dev/null || true
+          cp "$DATA/python-instalace.log" "$DATA/diagnostika-windows.txt" vysledky-clm/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zkouska-sac-windows-clm
+          path: vysledky-clm
+          if-no-files-found: warn
+
   # Instalace pluginu tak, jak ji dělá Claude u zákaznice, ale na počítači BEZ gitu (Marcela 20. 11. 2026).
   bez-gitu:
+    if: ${{ github.event.inputs.jen_sac != 'ano' }}
     strategy:
       fail-fast: false
       matrix:

@@ -23,12 +23,40 @@ except ImportError:
 VYCHOZI_MODEL = "turbo"  # large-v3 je kvalitnější na jména, ale asi 3x pomalejší (T1, 14. 10. 2026)
 
 
+def _ma_zvuk(klip):
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0",
+                        str(klip)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.returncode == 0 and bool(p.stdout.strip())
+
+
 def vytahni_zvuk(klip, wav):
-    """Zvuk 16 kHz mono do souboru wav. Vrátí délku v sekundách."""
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(klip), "-vn", "-ac", "1", "-ar", "16000", str(wav)],
-                   check=True)
+    """Zvuk 16 kHz mono do souboru wav. Vrátí délku v sekundách.
+
+    Bere PRVNÍ zvukovou stopu (iPhone s prostorovým zvukem má v souboru druhou, kterou ffmpeg bez určení stopy vybere a
+    neumí přečíst, chyba 234). Zvuk, který v souboru začíná později než obraz (video z Fotek, 0,7 s), se na začátku doplní
+    tichem, ať jsou slova na stejných hodinách jako střihy. Video bez zvuku dá prázdný soubor a délku 0."""
+    cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(klip), "-vn", "-map", "0:a:0?",
+           "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", str(wav)]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if p.returncode != 0:
+        if _ma_zvuk(klip):
+            raise subprocess.CalledProcessError(p.returncode, cmd, output=p.stdout, stderr=p.stderr)
+        with wave.open(str(wav), "wb") as w:        # video bez zvuku: prázdný zvuk, ne pád
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+        return 0.0
     with wave.open(str(wav), "rb") as w:
         return w.getnframes() / w.getframerate()
+
+
+def nacti_model(WhisperModel, model_nazev):
+    """Model se nejdřív načte jen z paměti počítače (local_files_only): stažený model se pak neptá internetu na novější
+    verzi, což na VPN nebo na vadné síti může viset minuty. Když model ještě není stažený, načte se obyčejně a stáhne se."""
+    try:
+        return WhisperModel(model_nazev, device="cpu", compute_type="int8", local_files_only=True)
+    except Exception:  # noqa: BLE001
+        return WhisperModel(model_nazev, device="cpu", compute_type="int8")
 
 
 def nacti_zvuk(wav):
@@ -59,7 +87,7 @@ def prepis_klipu(klip, vystup, model_nazev=VYCHOZI_MODEL, predpona="v", jazyk="a
     zvuk = nacti_zvuk(wav)
 
     t = time.time()
-    model = WhisperModel(model_nazev, device="cpu", compute_type="int8")
+    model = nacti_model(WhisperModel, model_nazev)
     cas_nacteni = time.time() - t
     rozpoznani = None
     if jazyk in (None, "", "auto"):

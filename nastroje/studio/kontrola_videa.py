@@ -26,7 +26,7 @@ def umi_hdr():
     """Má ffmpeg filtry zscale a tonemap? (vlastní ffmpeg studia ano)"""
     if "ano" not in _ZSCALE:
         try:
-            out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=30).stdout
+            out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30).stdout
             _ZSCALE["ano"] = " zscale " in out and " tonemap " in out
         except (OSError, subprocess.SubprocessError):
             _ZSCALE["ano"] = False
@@ -55,7 +55,7 @@ def ffprobe(cesta):
                           "stream=index,codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate,nb_frames,"
                           "pix_fmt,color_transfer,color_primaries,color_space,bit_rate,sample_rate,channels,duration:"
                           "stream_side_data=rotation:stream_tags=rotate:format=duration,size,bit_rate",
-                          "-of", "json", str(cesta)], check=True, capture_output=True, text=True).stdout
+                          "-of", "json", str(cesta)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     return json.loads(out)
 
 
@@ -63,7 +63,7 @@ def cas_vzniku(cesta):
     """Čas natočení z metadat souboru (creation_time), prázdný řetězec když chybí. NEOVĚŘENO, že telefon vždy zapíše čas natočení."""
     try:
         out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=creation_time", "-of", "default=nw=1:nk=1",
-                              str(cesta)], check=True, capture_output=True, text=True).stdout.strip()
+                              str(cesta)], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
         return out
     except (subprocess.CalledProcessError, OSError):
         return ""
@@ -158,10 +158,13 @@ def priprav_kopii(zdroj, cil, info, log=None):
     if v.get("hdr"):
         filtry.append(filtr_hdr(v))      # nejdřív zmenšit (rychlejší), pak převést barvy
         barvy = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
-    cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(zdroj), "-vf", ",".join(filtry),
+    # První obrazová a první zvuková stopa (iPhone s prostorovým zvukem má druhou stopu, kterou ffmpeg neumí přečíst), zvuk
+    # začínající později než obraz se na začátku doplní tichem: slova, střihy i obraz jedou podle stejných hodin.
+    cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(zdroj), "-map", "0:v:0", "-map", "0:a:0?",
+           "-vf", ",".join(filtry), "-af", "aresample=async=1:first_pts=0",
            "-fps_mode", "cfr", "-r", str(FPS_CIL), "-c:v", "libx264", "-preset", "fast", "-crf", "16",
            "-pix_fmt", "yuv420p", *barvy, "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", str(cil)]
-    p = subprocess.run(cmd, capture_output=True, text=True)
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if p.returncode != 0 or not Path(cil).exists():
         return False, (p.stderr or "").strip()[-400:]
     return True, ""

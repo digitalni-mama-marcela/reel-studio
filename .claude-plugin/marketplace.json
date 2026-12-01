@@ -9,11 +9,11 @@
       "name": "reel-studio",
       "source": {
         "source": "archive",
-        "url": "https://github.com/digitalni-mama-marcela/reel-studio/releases/download/v0.4.202611242231/reel-studio-0.4.202611242231.zip",
-        "sha256": "1c98fa646e0f6e45d1bcb0e0271c06cba274af12ba13eede10280772693c031b"
+        "url": "https://github.com/digitalni-mama-marcela/reel-studio/releases/download/v0.4.202612011328/reel-studio-0.4.202612011328.zip",
+        "sha256": "a877ae5c49e9178c756019014780fe27f5046455297543899ff4d9650e6d7f48"
       },
       "description": "Z natočeného mluvícího videa udělá sestříhaný reel (střih, titulky, hook), česky, všechno na tvém počítači.",
-      "version": "0.4.202611242231"
+      "version": "0.4.202612011328"
     }
   ]
 }

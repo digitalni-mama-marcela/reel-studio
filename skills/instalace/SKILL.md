@@ -11,7 +11,20 @@ volby. Odborná slova (Python, uv, ffmpeg) jí neříkej, řekni „nástroje pr
 
 Zákaznice nic neinstaluje sama. Studio si všechno, co potřebuje, stáhne samo do své složky prostředí
 (Mac: `~/Library/Application Support/ClaudeReelStudio`, Windows: `%USERPROFILE%\.claude-reel-studio`).
-Nechce to heslo, práva správce, Homebrew ani winget a nic se neinstaluje do systému.
+Nechce to heslo, práva správce, Homebrew ani winget a nic se neinstaluje do systému. (Jediná výjimka: Windows se zapnutým Smart App Control, tam se pro její uživatelský účet nainstaluje podepsaný Python z python.org, do složky prostředí studia, taky bez hesla.)
+
+## Bezpečnost počítače (platí vždy, bez výjimky)
+Studentky mají na počítačích data svých klientů a ochrany mají zapnuté právem. Proto:
+- **Nikdy nevypínej ochranu Windows a nikdy zákaznici nenavrhuj, ať ji vypne.** Týká se to Smart App Control
+  (česky „Inteligentní řízení aplikací“), Microsoft Defenderu, firewallu i antiviru. Ani „jen na chvíli“, ani
+  „když to nejde jinak“.
+- **Neotevírej aplikaci Zabezpečení Windows** a nezapínej kvůli tomu ovládání počítače (computer use, okno
+  „Zapnout ovládání počítače?“). K instalaci studia nic z toho není potřeba.
+- **Studio si s ochranou Windows poradí samo:** místo vlastního Pythonu použije podepsaný Python z python.org
+  a starší, hodně stahované verze knihoven. Spouštěč to dělá sám a bez ptaní. Řádek
+  `STATUS sac: Smart App Control is ON …` není chyba, je to jen zpráva pro tebe.
+- Kdyby krok i potom skončil 🔴, nic nevypínej, jen to řekni klidně (věta níž v části „Co dělat, když něco
+  selže“) a nech zákaznici poslat Marcele soubor `diagnostika-windows.txt`, nebo celý výpis.
 
 ## Čekání vždy předem (platí pro celou instalaci i střih)
 Zákaznice nesmí mít pocit, že se nic neděje. Před každým krokem, který trvá déle než minutu, jí řekni jednou krátkou
@@ -22,6 +35,7 @@ Pak krok proveď bez dalších otázek.
 | Krok | Kolik a jak dlouho (podle internetu a počítače) |
 |---|---|
 | první nástroje (kontrola počítače, poprvé) | asi 40 MB, asi minuta |
+| Windows se zapnutým Smart App Control: místo toho podepsaný Python z python.org | asi 27 MB, asi minuta |
 | knihovny studia a ffmpeg (příprava) | asi 300 MB (Windows 360 MB), pár minut |
 | model přepisu řeči | asi 1,6 GB, stahuje se na pozadí, nečeká se |
 | přepis | asi polovina délky videa |
@@ -65,6 +79,10 @@ STUDIO kontrola --slozka "<Reely nebo domovská složka>"
 ```
 Poprvé si spouštěč stáhne uv a Python 3.12 (asi 40 MB, asi minutu). Řekni to předem jednou větou:
 „Teď si studio stáhne první nástroje, asi minutu.“
+Když má Windows zapnutou ochranu Smart App Control, spouštěč uv nepoužije a stáhne podepsaný Python z python.org
+(asi 27 MB, jen pro její uživatelský účet, bez hesla a bez práv správce, před spuštěním ověří podpis). Řekni jí pak
+jednou větou: „Máš zapnutou ochranu Smart App Control. Je to dobře, nech ji zapnutou. Studio si s ní poradí
+samo, stáhne si jeden podepsaný program z python.org, asi minutu.“ V kontrole je k tomu řádek ℹ️.
 Výstup je česky: ✅, ℹ️ nebo 🔴 u každé položky a u červené věta „Co dál“. Předej zákaznici jen červené
 položky. Že ffmpeg zatím chybí (ℹ️), je v pořádku, stáhne se v kroku 4.
 
@@ -102,8 +120,14 @@ Co dělat, když něco selže:
 - **Windows, „Knihovny studia nejdou načíst“ a chyba s DLL:** chybí knihovna Microsoft Visual C++. Zákaznice
   vloží do PowerShellu řádek, který krok vypíše za „Udělej:“, pak Claude úplně zavře (i z oznamovací oblasti
   vedle hodin), znovu otevře a ty spustíš `STUDIO priprava` znovu.
-- **Windows, „nejde spustit“ / antivirus / Smart App Control:** Windows zablokoval stažený program. Spusť krok
-  jednou znovu. Když to skončí stejně, řekni jí, co Windows zablokoval (text v závorce), a pošli výpis Marcele.
+- **Windows, „nejde spustit“ / „Application Control policy has blocked this file“ / „Zásady řízení aplikací
+  zablokovaly soubor“ / Smart App Control:** Windows zablokoval stažený program nebo knihovnu. Spouštěč i krok
+  priprava s tím umí pracovat sami (podepsaný Python, starší verze knihoven, starší ffmpeg) a při přípravě řeknou,
+  co zkouší. **Nic nevypínej a Zabezpečení Windows neotevírej.** Spusť krok jednou znovu. Když to skončí 🔴
+  i potom, řekni jí: „Tohle se mi na tvém počítači nepovedlo kvůli ochraně Windows. Nic vypínat nebudeme, data
+  tvých klientů jsou důležitější než studio. Pošli prosím Marcele soubor diagnostika-windows.txt, ať se na to
+  podívá.“ Soubor je ve složce prostředí studia (`%USERPROFILE%\.claude-reel-studio`), krok její cestu vypíše.
+  Jsou v něm údaje o počítači a o chybě, žádná videa.
 - **„no internet“ nebo stahování se nedokončilo:** spouštěč to zkusí sám třikrát. Pak ať zkontroluje připojení
   a ty krok spusť znovu. Co už se stáhlo, zůstává.
 - Program nainstalovaný za běhu Claude najde, až když Claude úplně zavře a znovu otevře.

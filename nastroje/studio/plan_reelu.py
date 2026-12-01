@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import editor, otisk, planer
+from .nahrad import nahrad
 
 OBRAZKY = (".png", ".jpg", ".jpeg", ".webp")
 NAHRAVKY = (".mp4", ".mov")              # nahrávky obrazovky: leží v PODKLADY-SEM/NAHRAVKY-OBRAZOVKY (reel.NAHRAVKY)
@@ -274,7 +275,7 @@ class _Handler(editor._Handler):
                 tmp.unlink()
                 self._json(400, {"chyba": "%s: nahrání se přerušilo, zkus to znovu." % jmeno})
                 return
-            os.replace(str(tmp), str(cil))
+            nahrad(tmp, cil)
         s.zmeny.add("podklady")
         m = {"klic": cil.name, "jmeno": cil.name, "url": "/media/" + quote(cil.name), "knihovna": True}
         if video:
@@ -338,7 +339,7 @@ class Server(editor.Server):
         plan.update({"verze": planer.PLAN_VERZE, "radky": radky, "bez_vety": bez_vety, "schvaleno": False})
         tmp = self.soubor_planu.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(str(tmp), str(self.soubor_planu))
+        nahrad(tmp, self.soubor_planu)
         nazev = self.data_fce().get("nazev", "")
         (self.soubor_planu.parent / "plan-strihu.md").write_text(planer.tabulka(radky, nazev, bez_vety), encoding="utf-8")
 

@@ -46,6 +46,10 @@ KODERY_H264 = ["libx264", "h264_videotoolbox", "h264_nvenc", "h264_mf"]
 TEXTOVE_FILTRY = ["drawtext", "subtitles", "ass"]
 
 
+# Plná cesta: v prostředí s krátkým PATH (/usr/bin:/bin) sysctl chybí a Mac s čipem M by se poznal jako Intel
+SYSCTL = "/usr/sbin/sysctl" if os.path.exists("/usr/sbin/sysctl") else "sysctl"
+
+
 def spust(prikaz, limit=20):
     """Spustí příkaz a vrátí (návratový kód, výstup). Když příkaz nejde spustit, vrátí (None, "")."""
     try:
@@ -99,11 +103,11 @@ def zjisti_pocitac():
                "cip": "", "pamet_gb": None, "apple_silicon": False}
     if system == "Darwin":
         pocitac["verze"] = platform.mac_ver()[0]
-        pocitac["cip"] = spust(["sysctl", "-n", "machdep.cpu.brand_string"])[1].strip()
-        pamet = spust(["sysctl", "-n", "hw.memsize"])[1].strip()
+        pocitac["cip"] = spust([SYSCTL, "-n", "machdep.cpu.brand_string"])[1].strip()
+        pamet = spust([SYSCTL, "-n", "hw.memsize"])[1].strip()
         if pamet.isdigit():
             pocitac["pamet_gb"] = round(int(pamet) / 1024 ** 3)
-        arm = spust(["sysctl", "-n", "hw.optional.arm64"])[1].strip() == "1"
+        arm = spust([SYSCTL, "-n", "hw.optional.arm64"])[1].strip() == "1"
         pocitac["apple_silicon"] = arm or pocitac["cip"].startswith("Apple")
     elif system == "Windows":
         pocitac["verze"] = platform.version()
@@ -246,6 +250,54 @@ def nastroj(prikaz, argumenty):
     return cesta, (radky[0] if radky else "")
 
 
+# Smart App Control (Windows 11, česky Inteligentní řízení aplikací) pouští jen podepsané programy a ty, které zná
+# cloud Microsoftu. Studio s ním umí pracovat (podepsaný Python z python.org, starší hodně stahované knihovny),
+# takže ho NIKDY nevypíná a nikomu to neradí. Registr: VerifiedAndReputablePolicyState, 0 vypnuto, 1 zapnuto
+# (blokuje), 2 zkušební režim (jen sleduje, nic neblokuje). OVĚŘENO: dokumentace a popisy na webu (30. 11. 2026);
+# hodnota je "požadovaný" stav, ne záruka, proto ji jen čteme a nic podle ní nepřepisujeme.
+SAC_KLIC = r"SYSTEM\CurrentControlSet\Control\CI\Policy"
+SAC_HODNOTA = "VerifiedAndReputablePolicyState"
+SAC_STAVY = {0: "vypnuty", 1: "zapnuty", 2: "hodnoceni"}
+PODEPSANY_PYTHON_ENV = "REEL_STUDIO_PODEPSANY_PYTHON"   # nastaví spouštěč spust.ps1, když jede přes podepsaný Python
+
+
+def stav_smart_app_control():
+    """'zapnuty', 'hodnoceni', 'vypnuty' nebo 'neznamy'. Mimo Windows vždy 'vypnuty'.
+    REEL_STUDIO_SAC=on|eval|off přepíše zjištění (jen pro zkoušky)."""
+    prepis = (os.environ.get("REEL_STUDIO_SAC") or "").strip().lower()
+    if prepis:
+        return {"on": "zapnuty", "eval": "hodnoceni", "off": "vypnuty"}.get(prepis, "neznamy")
+    if platform.system() != "Windows":
+        return "vypnuty"
+    try:
+        import winreg
+        pristup = winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, SAC_KLIC, 0, pristup) as klic:
+            hodnota, _ = winreg.QueryValueEx(klic, SAC_HODNOTA)
+    except (OSError, ImportError):
+        return "neznamy"
+    return SAC_STAVY.get(hodnota, "neznamy")
+
+
+def jede_pres_podepsany_python():
+    return bool(os.environ.get(PODEPSANY_PYTHON_ENV))
+
+
+def kontrola_sac(system):
+    """Jen informace pro zákaznici, nikdy chyba. Nic nevypisuje, když není co říct."""
+    if system != "Windows":
+        return None
+    stav = stav_smart_app_control()
+    if stav == "zapnuty":
+        return vysledek("sac", INFO, "Máš zapnutou ochranu Smart App Control (Inteligentní řízení aplikací). "
+                        "Nech ji zapnutou, nic vypínat nemusíš: studio si poradí s ní, použije podepsaný Python "
+                        "a ověřené starší verze knihoven.", None, {"stav": stav})
+    if stav == "hodnoceni":
+        return vysledek("sac", INFO, "Smart App Control je u tebe ve zkušebním režimu, zatím nic neblokuje. "
+                        "Kdyby se zapnul, studio si s ním poradí samo.", None, {"stav": stav})
+    return None
+
+
 # uv a ffmpeg si studio stahuje samo do své složky (spouštěč spust.sh / spust.ps1 a krok priprava).
 # Zákaznice nic neinstaluje, nepotřebuje Homebrew, winget ani heslo.
 POUZIJ_SPOUSTEC = ("Spusť kontrolu přes spouštěč studia (Mac: spust.sh, Windows: spust.ps1), ten si uv "
@@ -253,6 +305,8 @@ POUZIJ_SPOUSTEC = ("Spusť kontrolu přes spouštěč studia (Mac: spust.sh, Win
 
 
 def kontrola_uv(system):
+    if jede_pres_podepsany_python():
+        return vysledek("uv", INFO, "uv tady není potřeba: studio jede přes podepsaný Python z python.org.", None)
     cesta, verze = nastroj("uv", ["--version"])
     if not cesta:
         return vysledek("uv", CHYBA, "uv chybí.", POUZIJ_SPOUSTEC)
@@ -369,15 +423,17 @@ def kontrola_diakritiky():
 def spust_kontroly(slozka, vzhled):
     pocitac = zjisti_pocitac()
     system = pocitac["system"]
-    return [
+    vysledky = [
         kontrola_pocitace(pocitac),
+        kontrola_sac(system),
         kontrola_mista(slozka),
         kontrola_slozky(slozka),
         kontrola_cesty(slozka),
         kontrola_uv(system),
         kontrola_ffmpeg(system),
         kontrola_diakritiky(),
-    ], pocitac
+    ]
+    return [v for v in vysledky if v is not None], pocitac
 
 
 def vypis(vysledky):
