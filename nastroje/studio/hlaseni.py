@@ -30,6 +30,30 @@ def cas_text(s):
     return "%d:%04.1f" % (m, sec)
 
 
+def text_o_hluku(mista, strihano=True, nejvic=5):
+    """Hláška pro zákaznici o hlučných místech ve videu (mista z strih.hluk_v_reelu). Věcně a vlídně: je to informace, co
+    se s videem stalo a co s tím může udělat, ne chyba a ne výčitka (Marcela 2. 12. 2026), a nikdy v ní není „napiš mi“.
+    strihano=False: reel se nestříhal (celé video), takže se nic o pauzách a střizích netvrdí."""
+    def cas(s):
+        m, sec = divmod(int(round(s)), 60)
+        return "%d:%02d" % (m, sec)
+
+    casti = []
+    for m in mista[:nejvic]:
+        c = cas(m["od"]) if cas(m["od"]) == cas(m["do"]) else "%s až %s" % (cas(m["od"]), cas(m["do"]))
+        casti.append(c + ((" (u slov „%s“)" % m["slova"]) if m.get("slova") else ""))
+    if len(mista) > nejvic:
+        casti.append("a dalších %d" % (len(mista) - nejvic))
+    n = len(mista)
+    kolik = "1 místo" if n == 1 else ("%d místa" % n if 2 <= n <= 4 else "%d míst" % n)
+    opatrne = (", a tak studio v těch místech zkracovalo pauzy jen opatrně a střihy dalo s rezervou, aby se neuřízlo žádné slovo. "
+               "Střih uprostřed hluku může být slyšet"
+               if strihano else "")
+    return ("Hluk v pozadí: ve videu je %s, kde je hluk hlasitější než hlas (třeba šustění, bouchnutí nebo hučení): %s. "
+            "Hlas se tam podle hlasitosti nedá spolehlivě oddělit od hluku%s. Hluk ve videu zůstal. "
+            "Můžeš to nechat tak, to místo vynechat (stačí říct které), nebo ten kousek natočit znovu." % (kolik, "; ".join(casti), opatrne))
+
+
 def zprava(stav, krok, text, dalsi=None, udelej=None):
     """Složí jednu řádku hlášení."""
     radek = "%s %s %s" % (ZNACKY[stav], krok, text)

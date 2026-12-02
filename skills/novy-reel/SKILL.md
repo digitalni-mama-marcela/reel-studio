@@ -105,6 +105,15 @@ not finish, trying again (attempt 2 of 3)`, česky „⏳ Stahování se nedokon
    podle obsahu, viz b-roll pod hlasem d). Náhled má jednoduché bílé titulky,
    ať zákaznice vidí text. Nadpis, efekty a zvuky v něm ještě nejsou. Přečti výslednou řádku. Když je červená,
    řekni zákaznici větu za „Udělej:“ a nic nevymýšlej. Krok na editor nečeká, ten otevřeš hned v kroku 7.
+   **Řádek `Hluk v pozadí:`** (Marcela 2. 12. 2026) znamená, že studio ve videu našlo místa, kde je hluk hlasitější než
+   hlas (šustící taška, bouchnutí, hučení). Je to informace, ne chyba, a nikdy ne její vina. Řekni jí to jednou
+   vlídnou zprávou svými slovy a věcně: kde to je (časy z řádku), že studio tam kvůli hluku zkracovalo pauzy jen opatrně
+   a dalo střihy s rezervou, aby se neuřízlo žádné slovo, že střih uprostřed hluku může být slyšet a že hluk ve videu
+   zůstal. Pak jí nech vybrat, co chce: 1) nechat to tak, 2) to místo vynechat (zeptej se, kterou větu, a udělej nový náhled
+   s `--vynechat` nebo `--vyber` podle čísel vět, viz krok 7), 3) ten kousek natočit znovu (až pošle nové video, přidej ho
+   jako další video, kroky 2 až 4, a větu s hlukem vynech; kdyby studio nové video k rozdělanému reelu nevzalo, založ s ním
+   nový reel). Nepiš jí, ať se ozve Marcele, a nic nevysvětluj technicky (percentil, dB, energie). Když napíše „nech to“,
+   pokračuj krokem 7 a už se k tomu nevracej. Náhled s hlukem končí zeleně, nenech ji tedy mít pocit, že se něco rozbilo.
 7. **Editor přepisu: otevři ho VŽDY po každém náhledu, sama a bez ptaní** (Marcela 23. 11. 2026: zákaznice ho
    musí uvidět pokaždé, sama by o něj neřekla, protože neví, že existuje). Vypneš ho jen, když má v nastavení
    `editor_po_nahledu: false` (pak to náhled sám řekne). Editor ukazuje náhled s titulky a věty pod ním: maže věty

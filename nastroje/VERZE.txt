@@ -1,1 +1,1 @@
-verze 0.4.202612011921, studio 42 souborů, sestaveno ze složky jadro/studio
+verze 0.4.202612021044, studio 42 souborů, sestaveno ze složky jadro/studio

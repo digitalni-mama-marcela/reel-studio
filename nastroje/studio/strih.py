@@ -37,6 +37,13 @@ TEMPO_PAUZA = {"uderne": 0.20, "bezne": MAX_PAUZA, "procitene": MAX_PAUZA}   # o
 TEMPO_NADECH = {"procitene": 0.40}   # kolik ticha navíc nechat v dlouhé pauze (procítěné tempo)
 DLOUHA_PAUZA = 0.55  # pauza aspoň takhle dlouhá je mezi myšlenkami (procítěné tempo ji nechá dýchat)
 PODIL_RECI = 0.45    # co je pod touhle částí hlasitosti řeči mezi dvěma slovy, není řeč (dech, šustění)
+HLUK_NAD_RECI_DB = 2.0   # nejhlasitější desetina klipu je o víc než tohle hlasitější než nejhlasitější desetina jeho slov:
+                         # něco hlasitějšího než hlas (taška u mikrofonu) drží „hlasitou řeč“ klipu (53 skutečných klipů:
+                         # klip je vždy o 0,6 až 3,9 dB TIŠŠÍ než jeho slova, tohle je tedy o 2,6 dB dál než ten nejbližší)
+HLUK_UPOZORNIT_DB = 6.0  # hlučné místo, o kterém se zákaznici řekne: souvislý úsek hlasitější než nejhlasitější desetina
+                         # vlastních slov o tolik dB. Na 31 skutečných klipech je nejdelší takový úsek 0,22 s (a to s mezerami do 100 ms)
+HLUK_UPOZORNIT_S = 0.40  # ...a dlouhý aspoň tolik (vymyšlené šustění po záblescích má 0,5 až 0,9 s, zdravé klipy nejvýš 0,22 s)
+HLUK_ZALEPIT_S = 0.10    # záblesky šustění s mezerami do téhle délky se berou jako jeden úsek
 
 
 def nacti_prepis(slozka):
@@ -52,6 +59,86 @@ def energie(wav_cesta):
     k = len(vz) // n
     rms = np.sqrt((vz[:k * n].reshape(k, n) ** 2).mean(axis=1))
     return np.convolve(rms, np.ones(3) / 3, mode="same")
+
+
+def omez_hluk(en, vety):
+    """Hlasitost klipu bez hluku hlasitějšího než hlas. Střih i zarovnání berou „hlasitou řeč“ klipu jako jeho 90.
+    percentil. Když v klipu hodně šustí taška (víc než desetinu klipu a hlasitěji než řeč), drží ten percentil šustění,
+    práh ticha vyjde vysoko a řeč vypadá jako ticho: střih ji pak uřízne (OVĚŘENO 2. 12. 2026 na vymyšleném zvuku:
+    šustění 20× hlasitější než řeč přes 15 % klipu uřízlo 1,7 s slov). Proto se hlasitost řeči nikdy nebere z víc než
+    z jejích vlastních slov: hluk nad hlasitou desetinou slov se srovná na její úroveň. Střih pak hluk nepovažuje za
+    ticho a nevěří mu, že tam řeč končí (pauza se šustěním zůstane celá, jako u každého nejistého místa).
+    Zdravý klip se nemění vůbec (vrací se stejné pole): na 53 skutečných klipech je jeho 90. percentil vždy pod
+    percentilem slov. Slova jsou z přepisu (časy jsou přibližné, pro percentil to stačí)."""
+    maska = _maska_slov(en, vety)
+    if maska.sum() < 50:                   # méně než půl vteřiny slov: nemá z čeho měřit, klip se nechá být
+        return en
+    p90_klip = float(np.percentile(en, 90))
+    p90_reci = float(np.percentile(en[maska], 90))
+    if not p90_klip > p90_reci * 10 ** (HLUK_NAD_RECI_DB / 20):   # i NaN: nic se nemění
+        return en
+    return np.minimum(en, p90_reci)
+
+
+def _maska_slov(en, vety):
+    """Která 10ms okna klipu leží uvnitř přepsaných slov (časy z přepisu jsou přibližné)."""
+    maska = np.zeros(len(en), dtype=bool)
+    for v in vety:
+        for w in v["slova"]:
+            a, b = max(0, int(w["start"] / OKNO)), int(w["end"] / OKNO)
+            if b > a:
+                maska[a:b] = True
+    return maska
+
+
+def hlucna_mista(en, vety):
+    """Úseky klipu (od, do) v sekundách, kde je hluk výrazně hlasitější než hlas (šustící taška, bouchnutí, hučení).
+    Zdravý klip nemá žádný. Měří se ze SUROVÉ hlasitosti (před omez_hluk) a od hlasitosti vlastních slov, ne celého klipu.
+    Zákaznici se o nich řekne (hlaseni.text_o_hluku), aby věděla, proč se tam střih choval opatrně a co s tím může udělat."""
+    maska = _maska_slov(en, vety)
+    if maska.sum() < 50:
+        return []
+    p90_reci = float(np.percentile(en[maska], 90))
+    if not p90_reci > 0:
+        return []
+    nad = np.where(en > p90_reci * 10 ** (HLUK_UPOZORNIT_DB / 20))[0]
+    if not len(nad):
+        return []
+    mezera = int(round(HLUK_ZALEPIT_S / OKNO))
+    out, a, p = [], int(nad[0]), int(nad[0])
+    for i in nad[1:]:
+        i = int(i)
+        if i - p - 1 > mezera:
+            out.append((a, p + 1))
+            a = i
+        p = i
+    out.append((a, p + 1))
+    return [(round(x * OKNO, 2), round(y * OKNO, 2)) for x, y in out if (y - x) * OKNO >= HLUK_UPOZORNIT_S]
+
+
+def hluk_v_reelu(osa, klipy, nejmene_s=0.2, slouceni_s=1.0):
+    """Hlučná místa, která zůstala v hotovém reelu, v ČASE REELU: [{"od", "do", "slova"}], blízká se sloučí.
+    osa: výsledek sestav_osu. klipy: klipy z priprav_klip (mají klíč "hluk"). "slova" = co je kolem řečeno (pro orientaci)."""
+    hrube = []
+    for u in osa.get("useky", []):
+        k = klipy[u["klip"]] if u.get("klip") is not None and u["klip"] < len(klipy) else None
+        for a, b in ((k or {}).get("hluk") or []):
+            x, y = max(a, u["od"]), min(b, u["do"])
+            if y - x >= nejmene_s:
+                hrube.append([u["vystup_od"] + x - u["od"], u["vystup_od"] + y - u["od"]])
+    hrube.sort()
+    spojene = []
+    for od, do in hrube:
+        if spojene and od - spojene[-1][1] < slouceni_s:
+            spojene[-1][1] = max(spojene[-1][1], do)
+        else:
+            spojene.append([od, do])
+    out = []
+    for od, do in spojene:
+        kolem = [w["w"] for w in osa.get("slova", []) if w["end"] >= od - 0.5 and w["start"] <= do + 0.5]
+        text = " ".join(kolem if len(kolem) <= 6 else kolem[:3] + ["…"] + kolem[-3:])
+        out.append({"od": round(od, 2), "do": round(do, 2), "slova": text})
+    return out
 
 
 def zarovnej_slova_na_signal(vety, en, min_posun=0.15):
@@ -130,14 +217,16 @@ def _norm_slovo(w):
 
 def priprav_klip(cesta, vety, wav_cesta, delka, odstran_vypln=True):
     """Klip pro střih: energie zvuku, časy slov přisunuté k řeči a výplňové zvuky mezi slovy (vypln.py). Id vět se nemění."""
-    en = energie(wav_cesta)
+    surova = energie(wav_cesta)
+    hluk = hlucna_mista(surova, vety)
+    en = omez_hluk(surova, vety)
     zarovnej_slova_na_signal(vety, en)
     slova = [w for v in vety for w in v["slova"]]
     vypl = []
     if odstran_vypln and slova:
         x, sr = _vypln.nacti(wav_cesta)
         vypl = _vypln.najdi_vypln(slova, x, sr, en)
-    return {"cesta": str(cesta), "vety": vety, "en": en, "delka": delka, "vypln": vypl}
+    return {"cesta": str(cesta), "vety": vety, "en": en, "delka": delka, "vypln": vypl, "hluk": hluk}
 
 
 def za_doznenim(hladke, noise, p90, t, strop):
@@ -171,6 +260,13 @@ def tiche_misto(en, od, do, cil):
         return cil, False
     mn = float(ok.min())
     p90 = float(np.percentile(en, 90))
+    # Okno celé hlasitější než 90 % klipu (šustící taška, bouchnutí, hluk): hlas se tu podle hlasitosti od hluku nedá
+    # rozlišit, nejtišší vzorek by byla náhodná chvilka hluku, klidně uprostřed slova. Střih proto zůstane tam, kde ho
+    # chce plán z přepisu (cil), a řekne, že tu ticho neměřil, stejně jako u okna bez dat výš. Dřív tu padal
+    # ValueError: attempt to get argmin of an empty sequence (práh z p90 - mn je pak záporný a maska prázdná;
+    # OVĚŘENO 2. 12. 2026, studentka, náhled na klipu s šustící taškou).
+    if mn > p90:
+        return cil, False
     kand, jiste = np.array([], dtype=int), False
     for faktor in (0.04, 0.08, 0.15):
         maska = ok <= mn + faktor * (p90 - mn)
@@ -183,6 +279,8 @@ def tiche_misto(en, od, do, cil):
     # 12 dB pouštělo střih do nádechu, OVĚŘENO 19. 10. reel 3)
     if jiste and ok[kand].min() > p90 * 0.1:
         jiste = False
+    if not len(kand):                       # pojistka (třeba NaN ve zvuku): nic se neměřilo, střih zůstane, kde ho chce plán
+        return cil, False
     i = kand[np.argmin(np.abs((i0 + kand) * OKNO + OKNO / 2 - cil))]
     return (i0 + i) * OKNO + OKNO / 2, jiste
 

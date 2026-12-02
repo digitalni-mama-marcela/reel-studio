@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 from . import duplikaty, hlaseni, hlidana_slova, kopie, kontrola_videa, opravy, otisk, projekt, reel, strih
-from .hlaseni import Krok, cas_text
+from .hlaseni import Krok, cas_text, text_o_hluku
 
 # prvky, které smí běžet souběžně s dalšími (pozadí za osobou, karty IG nahoře a dole): nezkracují se kvůli dalšímu textu
 PRVKY_BEZ_ZKRACENI = {"vypinac_plakat", "pred_po", "obalka_casopisu", "ig_sledovat", "ig_komentar"}
@@ -366,6 +366,11 @@ def krok_nahled(a):
     osa["jazyk"] = projekt.jazyk_reelu(r)
     if a.cele:
         k.info("Bez střihu: video celé, %s, nic se nezkracuje." % cas_text(osa["delka"]))
+    # hluk hlasitější než hlas (šustící taška, bouchnutí): studentka se to dozví a rozhodne se, co s tím (2. 12. 2026)
+    hluk = strih.hluk_v_reelu(osa, klipy)
+    if hluk:
+        osa["hluk"] = hluk       # uloží se s osou: kontrola střihů (kontrola_reelu) v těch místech neposuzuje ticho a klik
+        k.info(text_o_hluku(hluk, strihano=not a.cele))     # bez „hlaseni.“: v téhle funkci je hlaseni seznam hlášek
     osa["vynechat_zadano"] = {kk: v for kk, v in vynechat.items() if v}
     n = projekt.dalsi_cislo(s["vystup"], "nahled", ".mp4")
     mp4 = s["vystup"] / ("nahled-%d.mp4" % n)

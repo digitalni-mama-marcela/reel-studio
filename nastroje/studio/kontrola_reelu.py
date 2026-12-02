@@ -51,7 +51,14 @@ def kontrola_strihu(wav_srovnany, osa):
     rms_rec = float(np.sqrt(np.mean(x[np.abs(x) > 0.01] ** 2))) if np.any(np.abs(x) > 0.01) else 1e-6
     vysl, nejhorsi_db, nejhorsi_klik, kde = [], -99.0, 0.0, 0.0
     strihy = [u["vystup_od"] for u in osa["useky"][1:]]
-    for t in strihy:
+    # Střih v místě, o kterém studio zákaznici řeklo „tady je hluk hlasitější než hlas“ (osa["hluk"], strih.hluk_v_reelu), nemůže být
+    # v tichu a skok v hluku se v něm ztratí. Ten se neposuzuje, ať zákaznice nedostane 🔴 za něco, o čem už ví. Ostatní střihy se
+    # posuzují dál stejně přísně (2. 12. 2026, šustící taška).
+    hluk = osa.get("hluk") or []
+    v_hluku = [t for t in strihy if any(m["od"] - 0.5 <= t <= m["do"] + 0.5 for m in hluk)]
+    posuzovane = [t for t in strihy if t not in v_hluku]
+    pozn = (", z toho %d v hlučných místech (ta se neposuzují, zákaznice o nich ví)" % len(v_hluku)) if v_hluku else ""
+    for t in posuzovane:
         i = int(t * sr)
         okolo = x[max(0, i - int(0.015 * sr)):i + int(0.015 * sr)]
         db = 20 * np.log10(max(float(np.sqrt(np.mean(okolo ** 2))), 1e-6) / rms_rec)
@@ -59,10 +66,15 @@ def kontrola_strihu(wav_srovnany, osa):
         if db > nejhorsi_db:
             nejhorsi_db, kde = db, t
         nejhorsi_klik = max(nejhorsi_klik, klik)
-    if strihy:
+    if strihy and not posuzovane:
+        vysl.append(("střihy jsou v tichu (okolí aspoň 18 dB pod řečí)", True,
+                     "všech %d střihů je v hlučných místech, ta se neposuzují (zákaznice o nich ví)" % len(strihy)))
+        vysl.append(("na střihu není klik (skok mezi vzorky do 0,05)", True,
+                     "všech %d střihů je v hlučných místech, ta se neposuzují" % len(strihy)))
+    elif strihy:
         # NÁVRH 19. 10.: 18 dB pod řečí (20 dB padalo na nádech těsně před slovem, který ve výsledku slyšet není)
         vysl.append(("střihy jsou v tichu (okolí aspoň 18 dB pod řečí)", bool(round(nejhorsi_db) <= -18),   # stejné zaokrouhlení jako v hlášce
-                     "nejhlasitější střih %.0f dB proti řeči (v %.1f s), střihů %d" % (nejhorsi_db, kde, len(strihy))))
+                     "nejhlasitější střih %.0f dB proti řeči (v %.1f s), střihů %d%s" % (nejhorsi_db, kde, len(strihy), pozn)))
         vysl.append(("na střihu není klik (skok mezi vzorky do 0,05)", bool(nejhorsi_klik <= 0.05),
                      "největší skok %.3f" % nejhorsi_klik))
     else:
