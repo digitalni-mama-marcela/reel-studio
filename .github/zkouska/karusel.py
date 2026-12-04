@@ -14,6 +14,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+for proud in (sys.stdout, sys.stderr):          # konzole na Windows není UTF-8 (cp1252): čeština by výpis shodila
+    proud.reconfigure(encoding="utf-8", errors="replace")
 R, OUT, STUDIO = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 OUT.mkdir(parents=True, exist_ok=True)
 CHYBY = []
