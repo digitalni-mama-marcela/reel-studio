@@ -215,6 +215,10 @@ not finish, trying again (attempt 2 of 3)`, česky „⏳ Stahování se nedokon
    Přečti výslednou řádku; když hlásí text přes obličej nebo okraj, nabídni „hook níž“ nebo „titulky menší“ a spusť znovu.
 10. **Hotovo:** řekni, kde je výsledný soubor (VYSTUP/reel-<číslo>.mp4) a kolik má sekund. Nahrát na Instagram
    si ho zákaznice musí sama; připomeň „Nahrávat v nejvyšší kvalitě“ v nastavení Instagramu.
+   Potom jednou nabídni karusel, jedna otázka s volbami: „Chceš z toho i karusel? Napíšu ho z toho, co v reelu říkáš.“
+   *Ano, udělej karusel · Teď ne*. Na ano pokračuj dovedností `karusel` s tímhle reelem (krok 1 tam už víš). Na „teď ne“
+   se v tomhle reelu už neptej, ani po další verzi. Když v `NASTAVENI/poznamky-zakaznice.md` stojí, že karusely nechce,
+   nenabízej ho vůbec. Nabídka nic nespouští a reel nemění.
 
 ## Výběr z knihovny stylů
 Knihovna stylů „Vyber si svůj styl“ je součást pluginu a běží jen v počítači zákaznice (od 20. 11. 2026, dřív stránka

@@ -1904,6 +1904,9 @@ def main(argv=None):
     if argv[:1] == ["knihovna"]:          # knihovna stylů v počítači (studio/knihovna.py), vlastní parametry
         from . import knihovna
         return knihovna.main(argv[1:])
+    if argv[:1] == ["karusel"]:           # karusel z reelu (studio/karusel.py), vlastní parametry; reel se nemění
+        from . import karusel
+        return karusel.main(argv[1:])
     p = argparse.ArgumentParser(prog="STUDIO", description="Claude Reel Studio: kroky etapy A")
     sub = p.add_subparsers(dest="krok", required=True)
     z = sub.add_parser("zaloz", help="založit složku reelu")
