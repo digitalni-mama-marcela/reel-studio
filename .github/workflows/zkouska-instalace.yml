@@ -216,6 +216,14 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
           "$PY" "$GITHUB_WORKSPACE/.github/zkouska/vsechny_efekty.py" "$R" vysledky/efekty $STUDIO
 
+      # Karusel z hotového reelu (4. 12. 2026): všechny kroky dovednosti karusel, všechny vzhledy, video slidy, náhled.
+      - name: 10 Karusel z reelu
+        run: |
+          R=$(tail -1 zaloz.txt | tr -d '\r')
+          DATA=$($STUDIO kde | grep '^Prostředí a modely:' | cut -d' ' -f4- | tr -d '\r')
+          if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
+          "$PY" "$GITHUB_WORKSPACE/.github/zkouska/karusel.py" "$R" vysledky/karusel $STUDIO
+
       - name: Ulozit vysledky
         if: always()
         uses: actions/upload-artifact@v4
@@ -391,6 +399,11 @@ jobs:
         run: |
           PY="$DATA/venv/Scripts/python.exe"
           "$PY" "$GITHUB_WORKSPACE/.github/zkouska/vsechny_efekty.py" "$R" vysledky-sac/efekty $STUDIO
+
+      - name: 8 Karusel z reelu (cesta s diakritikou, Smart App Control)
+        run: |
+          PY="$DATA/venv/Scripts/python.exe"
+          "$PY" "$GITHUB_WORKSPACE/.github/zkouska/karusel.py" "$R" vysledky-sac/karusel $STUDIO
 
       - name: Ulozit vysledky
         if: always()

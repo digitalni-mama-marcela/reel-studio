@@ -16,5 +16,6 @@
   "0.4.202612011328": "Opraveno: studio funguje i na Windows s háčkem nebo čárkou v názvu uživatelské složky (třeba C:\\Users\\Žofka). Odolnější příprava prostředí (zkouška skutečných funkcí na konci, zámek proti dvěma instalacím najednou, čekání na soubor, který chvíli drží antivirus). Videa z iPhonu se zvukem pozdějším než obraz mají střihy přesně na slovech. Na Windows se Smart App Control běží studio z podepsaného Pythonu.",
   "0.4.202612011921": "Oprava instalace na Windows se zapnutým Smart App Control: Python se teď stahuje jako malý ZIP (15 MB) a nezapisuje se do Windows, takže ho už nezablokuje poškozená starší instalace. Kdyby se něco nepovedlo, studio vypíše text rovnou do chatu a nemusíš hledat žádný soubor.",
   "0.4.202612021044": "Střih už nepadá ani neuřezává řeč, když ve videu šustí taška nebo hučí hluk. Studio ti teď řekne, kde hluk je, co s ním udělalo a co můžeš dělat dál.",
-  "0.4.202612040933": "Instalace teď hned na začátku zapne automatické aktualizace, takže ti nové opravy budou chodit samy, i kdyby se při instalaci něco zastavilo."
+  "0.4.202612040933": "Instalace teď hned na začátku zapne automatické aktualizace, takže ti nové opravy budou chodit samy, i kdyby se při instalaci něco zastavilo.",
+  "0.4.202612041653": "Novinka: z hotového reelu ti teď udělám i karusel na Instagram, tvým hlasem, ve tvých barvách a v 16 různých vzhledech, i s kouskem videa. Stačí napsat „převeď to na karusel“."
 }

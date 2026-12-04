@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Náhled karuselu: __NAZEV__</title>
+<style>
+  @font-face { font-family:"DM Sans"; src:url("/pisma/DMSans-wght.ttf") format("truetype"); font-weight:100 1000; font-display:swap; }
+  :root { --pozadi:#faf7f2; --karta:#ffffff; --text:#2b2522; --slabe:#7d726b; --ramecek:#e4ddd4; --zelena:#2f7d4f;
+          --cervena:#b23a3a; --oranzove-pozadi:#fff4e0; --tecka:#cfc6bc; --tecka-ted:#0095f6; --pomer:0.75; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--pozadi); color:var(--text); }
+  body { font-family:"DM Sans", -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size:15px; }
+  button { font:inherit; color:var(--text); cursor:pointer; }
+  header { padding:14px 16px 10px; border-bottom:1px solid var(--ramecek); display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .pod { font-size:14px; color:var(--slabe); }
+  main { display:flex; flex-direction:column; align-items:center; gap:14px; padding:18px 16px 60px; }
+  .pruh { width:100%; max-width:560px; padding:10px 12px; border-radius:10px; font-size:14px; line-height:1.45;
+          background:var(--oranzove-pozadi); border:1px solid #f0d6a8; }
+  .prispevek { width:min(440px, calc(100vw - 32px), calc(66vh * var(--pomer))); min-width:240px; background:var(--karta);
+               border:1px solid var(--ramecek); border-radius:14px; overflow:hidden; }
+  .hlava { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+  .avatar { width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg, #e9dccd, #cdb9a6); flex:0 0 auto; }
+  .hlava .kdo { font-weight:600; font-size:14px; }
+  .hlava .kdo span { display:block; font-weight:400; font-size:12px; color:var(--slabe); }
+  .media { position:relative; width:100%; aspect-ratio:var(--sirka) / var(--vyska); overflow:hidden; background:#efe8df;
+           touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+  .pas { display:flex; height:100%; transition:transform .32s cubic-bezier(.25,.8,.25,1); will-change:transform; }
+  .pas.tazeni { transition:none; }
+  .slide { flex:0 0 100%; height:100%; position:relative; display:flex; align-items:center; justify-content:center; }
+  .slide img, .slide video { width:100%; height:100%; object-fit:contain; display:block; background:#000; pointer-events:none; }
+  .slide img { background:#efe8df; }
+  .slide .chybi { color:var(--slabe); font-size:15px; text-align:center; padding:20px; line-height:1.5; }
+  .pocitadlo { position:absolute; top:10px; right:10px; background:rgba(28,22,19,.72); color:#fff; font-size:12px;
+               font-weight:600; padding:3px 9px; border-radius:12px; pointer-events:none; }
+  .sipka { position:absolute; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:none;
+           background:rgba(255,255,255,.88); box-shadow:0 1px 4px rgba(0,0,0,.25); display:flex; align-items:center;
+           justify-content:center; padding:0; }
+  .sipka svg { width:14px; height:14px; }
+  .sipka.vlevo { left:10px; } .sipka.vpravo { right:10px; }
+  .sipka[hidden], .zvuk[hidden] { display:none; }
+  .zvuk { position:absolute; right:10px; bottom:10px; width:30px; height:30px; border-radius:50%; border:none;
+          background:rgba(28,22,19,.72); display:flex; align-items:center; justify-content:center; padding:0; }
+  .zvuk svg { width:15px; height:15px; }
+  .tecky { display:flex; justify-content:center; gap:4px; padding:10px 0 4px; flex-wrap:wrap; }
+  .tecka { width:6px; height:6px; border-radius:50%; background:var(--tecka); border:none; padding:0; }
+  .tecka.ted { background:var(--tecka-ted); }
+  .kterej { text-align:center; font-weight:700; font-size:16px; padding:4px 12px 10px; }
+  .kterej .druh { font-weight:400; color:var(--slabe); font-size:14px; }
+  .popisek { border-top:1px solid var(--ramecek); padding:12px; }
+  .popisek .radek { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .popisek h2 { font-size:14px; margin:0; }
+  .popisek .text { white-space:pre-wrap; word-break:break-word; font-size:14px; line-height:1.5; max-height:260px; overflow:auto; }
+  .popisek .prazdny { color:var(--slabe); font-size:14px; }
+  .kopirovat { padding:6px 12px; border:1px solid var(--zelena); background:var(--zelena); color:#fff; border-radius:8px; font-weight:600; font-size:14px; }
+  .kopirovat.hotovo { background:#fff; color:var(--zelena); }
+  .napoveda { width:100%; max-width:560px; font-size:14px; color:var(--slabe); line-height:1.5; text-align:center; margin:0; }
+  .napoveda b { color:var(--text); font-weight:600; }
+  .vsechny { width:100%; max-width:760px; }
+  .vsechny h2 { font-size:14px; color:var(--slabe); font-weight:600; margin:6px 0 8px; }
+  .mrizka { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:10px; }
+  .nahled { padding:0; border:1px solid var(--ramecek); border-radius:10px; overflow:hidden; background:var(--karta); text-align:left; }
+  .nahled.ted { outline:3px solid var(--tecka-ted); outline-offset:1px; }
+  .nahled .obr { position:relative; aspect-ratio:var(--sirka) / var(--vyska); background:#efe8df; }
+  .nahled img { width:100%; height:100%; object-fit:cover; display:block; }
+  .nahled .stitek { position:absolute; left:5px; top:5px; background:rgba(28,22,19,.72); color:#fff; font-size:11px; padding:1px 6px; border-radius:9px; }
+  .nahled span.c { display:block; font-size:13px; font-weight:600; padding:4px 7px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Náhled karuselu</h1>
+  <div class="pod" id="pod"></div>
+</header>
+<main>
+  <div class="pruh" id="pruh" hidden></div>
+  <div class="prispevek" id="prispevek">
+    <div class="hlava"><div class="avatar"></div><div class="kdo">Tvůj karusel<span id="hlava-pod"></span></div></div>
+    <div class="media" id="media" aria-roledescription="karusel">
+      <div class="pas" id="pas"></div>
+      <div class="pocitadlo" id="pocitadlo"></div>
+      <button class="sipka vlevo" id="vlevo" aria-label="Předchozí slide"><svg viewBox="0 0 16 16"><path d="M10.5 2.5 5 8l5.5 5.5" fill="none" stroke="#2b2522" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="sipka vpravo" id="vpravo" aria-label="Další slide"><svg viewBox="0 0 16 16"><path d="M5.5 2.5 11 8l-5.5 5.5" fill="none" stroke="#2b2522" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="zvuk" id="zvuk" aria-label="Zapnout zvuk" hidden></button>
+    </div>
+    <div class="tecky" id="tecky"></div>
+    <div class="kterej" id="kterej"></div>
+    <div class="popisek">
+      <div class="radek"><h2>Popisek</h2><button class="kopirovat" id="kopirovat">Zkopírovat popisek</button></div>
+      <div class="text" id="popisek"></div>
+    </div>
+  </div>
+  <p class="napoveda">Chceš něco změnit? Napiš mi do chatu číslo slidu a co s ním, třeba <b>„slide 3 kratší“</b>
+    nebo <b>„na slide 5 jiná fotka“</b>. Listuješ šipkami, klávesami ← → nebo prstem. Klepnutím na video zapneš zvuk.</p>
+  <section class="vsechny">
+    <h2>Všechny slidy</h2>
+    <div class="mrizka" id="mrizka"></div>
+  </section>
+</main>
+<script>
+const DATA = __DATA__;
+const SLIDY = DATA.slidy;
+const N = SLIDY.length;
+let ted = 0, ztlumeno = true;
+const pas = document.getElementById('pas'), media = document.getElementById('media');
+const IKONA_TICHO = '<svg viewBox="0 0 16 16"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="#fff"/><path d="m10.5 6 4 4m0-4-4 4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const IKONA_ZVUK = '<svg viewBox="0 0 16 16"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="#fff"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+document.documentElement.style.setProperty('--pomer', DATA.sirka / DATA.vyska);
+document.documentElement.style.setProperty('--sirka', DATA.sirka);
+document.documentElement.style.setProperty('--vyska', DATA.vyska);
+document.getElementById('pod').textContent = DATA.nazev + (DATA.verze != null ? ' · verze ' + DATA.verze : '') + ' · tvar ' + DATA.pomer;
+document.getElementById('hlava-pod').textContent = N + (N === 1 ? ' slide' : (N < 5 ? ' slidy' : ' slidů')) +
+  (DATA.klicove_slovo ? ' · klíčové slovo ' + DATA.klicove_slovo : '');
+if (DATA.chybi && DATA.chybi.length) {
+  const p = document.getElementById('pruh'); p.hidden = false;
+  p.textContent = 'U slidu ' + DATA.chybi.join(', ') + ' chybí soubor. Řekni mi to v chatu a nakreslím ho znovu.';
+}
+
+// slidy
+SLIDY.forEach((s, i) => {
+  const d = document.createElement('div'); d.className = 'slide'; d.setAttribute('aria-label', 'slide ' + s.cislo + ' z ' + N);
+  if (!s.src) {
+    const c = document.createElement('div'); c.className = 'chybi'; c.textContent = 'Slide ' + s.cislo + ' chybí'; d.appendChild(c);
+  } else if (s.druh === 'video') {
+    const v = document.createElement('video');
+    v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.preload = i === 0 ? 'auto' : 'metadata';
+    if (s.plakat) v.poster = s.plakat;
+    v.src = s.src; d.appendChild(v);
+  } else {
+    const im = document.createElement('img'); im.src = s.src; im.alt = 'slide ' + s.cislo; im.draggable = false;
+    im.loading = i < 2 ? 'eager' : 'lazy'; d.appendChild(im);
+  }
+  pas.appendChild(d);
+});
+const tecky = document.getElementById('tecky');
+SLIDY.forEach((s, i) => {
+  const b = document.createElement('button'); b.className = 'tecka'; b.setAttribute('aria-label', 'slide ' + s.cislo);
+  b.onclick = () => jdi(i); tecky.appendChild(b);
+});
+const mrizka = document.getElementById('mrizka');
+SLIDY.forEach((s, i) => {
+  const b = document.createElement('button'); b.className = 'nahled';
+  const o = document.createElement('div'); o.className = 'obr';
+  const zdroj = s.druh === 'video' ? s.plakat : s.src;
+  if (zdroj) { const im = document.createElement('img'); im.src = zdroj; im.alt = ''; im.loading = 'lazy'; o.appendChild(im); }
+  if (s.druh === 'video') { const t = document.createElement('span'); t.className = 'stitek'; t.textContent = '▶ video'; o.appendChild(t); }
+  const c = document.createElement('span'); c.className = 'c'; c.textContent = 'Slide ' + s.cislo;
+  b.appendChild(o); b.appendChild(c); b.onclick = () => { jdi(i); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  mrizka.appendChild(b);
+});
+
+function videoNa(i) { const d = pas.children[i]; return d ? d.querySelector('video') : null; }
+
+function ukaz() {
+  pas.style.transform = 'translateX(' + (-ted * 100) + '%)';
+  const s = SLIDY[ted];
+  document.getElementById('pocitadlo').textContent = (ted + 1) + '/' + N;
+  document.getElementById('kterej').innerHTML = '';
+  const k = document.getElementById('kterej');
+  k.appendChild(document.createTextNode('Slide ' + s.cislo + ' z ' + N));
+  if (s.druh === 'video') { const sp = document.createElement('span'); sp.className = 'druh'; sp.textContent = ' · video'; k.appendChild(sp); }
+  document.getElementById('vlevo').hidden = ted === 0;
+  document.getElementById('vpravo').hidden = ted === N - 1;
+  [...tecky.children].forEach((t, i) => t.classList.toggle('ted', i === ted));
+  [...mrizka.children].forEach((t, i) => t.classList.toggle('ted', i === ted));
+  for (let i = 0; i < N; i++) {
+    const v = videoNa(i); if (!v) continue;
+    if (i === ted) { v.muted = ztlumeno; const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    else { v.pause(); try { v.currentTime = 0; } catch (e) {} }
+    if (Math.abs(i - ted) === 1 && v.preload !== 'auto') v.preload = 'auto';
+  }
+  const zv = document.getElementById('zvuk');
+  zv.hidden = !videoNa(ted);
+  zv.innerHTML = ztlumeno ? IKONA_TICHO : IKONA_ZVUK;
+  zv.setAttribute('aria-label', ztlumeno ? 'Zapnout zvuk' : 'Vypnout zvuk');
+}
+function jdi(i) { ted = Math.max(0, Math.min(N - 1, i)); ukaz(); }
+function prepniZvuk() {
+  const v = videoNa(ted); if (!v) return;
+  ztlumeno = !ztlumeno; v.muted = ztlumeno;
+  if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+  ukaz();
+}
+document.getElementById('vlevo').onclick = (e) => { e.stopPropagation(); jdi(ted - 1); };
+document.getElementById('vpravo').onclick = (e) => { e.stopPropagation(); jdi(ted + 1); };
+document.getElementById('zvuk').onclick = (e) => { e.stopPropagation(); prepniZvuk(); };
+document.addEventListener('keydown', (e) => {
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') { jdi(ted - 1); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { jdi(ted + 1); e.preventDefault(); }
+});
+
+// tažení prstem (i myší): posun o víc než 18 % šířky = další slide; krátké klepnutí na video = zvuk
+let start = null;
+media.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  start = { x: e.clientX, y: e.clientY, t: Date.now(), dx: 0 };
+  try { media.setPointerCapture(e.pointerId); } catch (er) {}
+});
+media.addEventListener('pointermove', (e) => {
+  if (!start) return;
+  start.dx = e.clientX - start.x;
+  if (Math.abs(start.dx) > 6) {
+    pas.classList.add('tazeni');
+    let dx = start.dx;
+    if ((ted === 0 && dx > 0) || (ted === N - 1 && dx < 0)) dx = dx / 3;
+    pas.style.transform = 'translateX(calc(' + (-ted * 100) + '% + ' + dx + 'px))';
+  }
+});
+function konecTazeni(e, zruseno) {
+  if (!start) return;
+  const dx = start.dx, sirka = media.clientWidth || 1, kratke = Date.now() - start.t < 400;
+  pas.classList.remove('tazeni');
+  start = null;
+  if (!zruseno && (Math.abs(dx) > sirka * 0.18 || (kratke && Math.abs(dx) > 40))) { jdi(ted + (dx < 0 ? 1 : -1)); return; }
+  if (!zruseno && Math.abs(dx) < 8 && videoNa(ted)) { prepniZvuk(); return; }
+  ukaz();
+}
+media.addEventListener('pointerup', (e) => konecTazeni(e, false));
+media.addEventListener('pointercancel', (e) => konecTazeni(e, true));
+
+// popisek
+const popisekEl = document.getElementById('popisek');
+const kop = document.getElementById('kopirovat');
+if (DATA.popisek) { popisekEl.textContent = DATA.popisek; }
+else { popisekEl.className = 'prazdny'; popisekEl.textContent = 'Popisek zatím není.'; kop.disabled = true; kop.style.opacity = .5; }
+function kopirujStare(text) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta); return ok;
+}
+kop.onclick = async () => {
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(DATA.popisek); ok = true; } } catch (e) {}
+  if (!ok) ok = kopirujStare(DATA.popisek);
+  kop.textContent = ok ? 'Zkopírováno ✓' : 'Označ text a zkopíruj ho ručně';
+  kop.classList.toggle('hotovo', ok);
+  setTimeout(() => { kop.textContent = 'Zkopírovat popisek'; kop.classList.remove('hotovo'); }, 2500);
+};
+
+// stránka žije (server po zavření okna sám skončí)
+function zije() { fetch('/zije', { method: 'POST' }).catch(() => {}); }
+setInterval(zije, 20000);
+window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/zavreno'); } catch (e) {} });
+ukaz();
+</script>
+</body>
+</html>
