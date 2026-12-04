@@ -76,6 +76,39 @@ Spouštěč vypisuje anglické řádky `STATUS …` (ty jsou pro tebe) a pak če
 zákaznici). Řádek `STATUS … MISSING (…)` a na konci `NOT READY` znamená, že krok nejde dokončit. Důvod je
 v závorce.
 
+## 0b. Automatické aktualizace: HNED, ještě než se začne cokoli stahovat
+Claude Code u pluginů od jiných autorů aktualizace samo nezapíná. Zapni je teď, před krokem 1. Kdyby se instalace na
+některém dalším kroku zastavila (třeba kvůli ochraně Windows), oprava studia by se k zákaznici jinak vůbec nedostala
+(OVĚŘENO 4. 12. 2026: studentka čtyřikrát uvízla na kroku 1, ke kroku 4b se nikdy nedostala, plugin se jí neaktualizoval
+a zůstala na staré verzi, zatímco oprava už byla venku). Dělá se to BEZ Pythonu, úpravou souboru nastavení Claude Code:
+
+1. Najdi složku nastavení Claude Code: `CLAUDE_CONFIG_DIR`, když je v prostředí nastavená, jinak `.claude` v domovské složce
+   zákaznice (Mac `~/.claude`, Windows `C:/Users/<jméno>/.claude`). Je v ní soubor `plugins/known_marketplaces.json`,
+   který tam zapsala instalace pluginu.
+2. Z `plugins/known_marketplaces.json` přečti u katalogu `digitalni-mama-marcela` objekt `source`. Opiš ho přesně
+   z toho souboru, nic z paměti.
+3. Otevři `settings.json` ve stejné složce. Když neexistuje, vytvoř ho jako `{}`. Když existuje, udělej vedle něj
+   zálohu `settings.json.zaloha-studio` (kopie). Když ho nejde přečíst jako JSON, nic neměň a pokračuj krokem 1.
+4. Přidej JEN tohle, všechno ostatní nech přesně, jak je (příklad, `source` dosaď z kroku 2):
+   ```json
+   {
+     "extraKnownMarketplaces": {
+       "digitalni-mama-marcela": {
+         "source": { "source": "github", "repo": "digitalni-mama-marcela/reel-studio" },
+         "autoUpdate": true
+       }
+     }
+   }
+   ```
+   Když `extraKnownMarketplaces` v souboru už je, přidej do něj jen klíč `digitalni-mama-marcela` (ostatní katalogy nech).
+   Když tam `digitalni-mama-marcela` už je, nastav u něj jen `"autoUpdate": true` a `source` nech.
+5. Řekni jí jednou větou: „Automatické aktualizace jsou zapnuté, nové opravy a styly ti budou chodit samy.“
+   Claude Code se zákaznice může zeptat, jestli smí upravit soubor nastavení. Řekni jí to předem jednou větou: „Claude se
+   tě zeptá, jestli smí upravit svoje nastavení. Stačí potvrdit.“
+
+Když cokoli z toho nevyjde nebo to zákaznice nepotvrdí, instalaci NEZASTAVUJ a nic jí nevysvětluj: pokračuj krokem 1.
+Krok 4b to zkusí znovu (příkazem `STUDIO aktualizace`, který udělá totéž a je bezpečný i podruhé).
+
 ## 1. Kontrola počítače (stáhne jen uv a Python, asi 40 MB)
 ```
 STUDIO kontrola --slozka "<Reely nebo domovská složka>"
@@ -148,6 +181,7 @@ STUDIO aktualizace
 ```
 Řekni jí jednou větou: „Automatické aktualizace jsou zapnuté, nové styly ti budou chodit samy.“
 Když krok skončí 🔴, řekni jí větu za „Udělej:“.
+Když jsi je už zapnula v kroku 0b, krok jen potvrdí „už jsou zapnuté“ a nic nového jí neříkej.
 
 ## 4c. Zvuk
 ```
