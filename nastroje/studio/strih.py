@@ -29,6 +29,7 @@ MAX_PAUZA = 0.30     # ticho do této délky se nechá celé, delší se zkrát�
 KONEC_REELU = 0.30   # dozvuk za poslední větou
 MIN_OKNO = 0.03      # kratší mezera mezi slovy se nehledá, střih jde přesně na hranici slova
 MIN_CAST = 0.25      # kratší kus úseku se při zkracování ticha nevytváří
+MIN_REZ = 0.10       # kratší ticho se uvnitř úseku nevystřihuje (jen by cuklo obrazem)
 PODIL_TICHA = 0.20   # co je pod touhle částí hlasitosti řeči, je ticho (dech, šum)
 PRESAH_PRED = 0.15   # o kolik smí okno střihu sahat přes konec sousedního slova (jeho čas bývá moc dlouhý)
 MIN_ZBYTEK = 0.5     # kratší zbytek věty vedle vystřižené fráze se vystřihne taky (osamocené slůvko se ztrácí)
@@ -229,7 +230,7 @@ def priprav_klip(cesta, vety, wav_cesta, delka, odstran_vypln=True):
     return {"cesta": str(cesta), "vety": vety, "en": en, "delka": delka, "vypln": vypl, "hluk": hluk}
 
 
-def za_doznenim(hladke, noise, p90, t, strop):
+def za_doznenim(hladke, noise, p90, t, strop, dlouha_pauza=False):
     """Konec řeči i s tichým dozněním: poslední zvuk nad 6 % hlasitosti řeči v okně <t, strop> (nejvýš 0,5 s), + 60 ms.
     Tiché doznění posledního slova („Claude?“, „-ství“, „-mi“) je mezi 10 a 40 % hlasitosti řeči, tedy pod prahem
     řeči i ticha, a střih ho usekával (OVĚŘENO 29. 10. 2026, Marcela: „chybí poslední slova vět“, 6 z 18 střihů).
@@ -240,7 +241,10 @@ def za_doznenim(hladke, noise, p90, t, strop):
         return t
     # Když za slovem zbývá aspoň 0,3 s místa (konec části nebo dlouhá pauza), práh 1,5 %: koncová souhláska
     # „Claude“ doznívala 32 dB pod řečí a střih ji usekl (OVĚŘENO 2. 11. 2026, kontrola slov četla „klo“)
-    podil = 0.015 if strop - t >= 0.3 else 0.06
+    # dlouha_pauza: volající ví, že za slovem je pauza delší než max_pauza (rozdel_na_ticha), i když okno od t
+    # je kratší než 0,3 s. Tichá poslední slabika za zavřením hlásky („reali-ta“: 60 ms ticha u „t“, pak „ta“
+    # 35 dB pod řečí) jinak spadla pod 6 % a střih ji usekl (OVĚŘENO 6. 12. 2026, Marcela: „realita není slyšet“).
+    podil = 0.015 if dlouha_pauza or strop - t >= 0.3 else 0.06
     zvuk = np.where(hladke[b:e] > noise + podil * (p90 - noise))[0]
     if not len(zvuk):
         return t
@@ -368,7 +372,8 @@ def rozdel_na_ticha(en, od, do, slova=None, tempo="bezne"):
         i0, i1 = int((a + PO) / OKNO), int((b - PRED) / OKNO)
         idx = np.where(tiche20[i0:i1])[0]
         if len(idx):
-            konec_reci = za_doznenim(hladke, noise, p90, (i0 + idx[0]) * OKNO, (i0 + idx[-1] + 1) * OKNO - 0.05)
+            konec_reci = za_doznenim(hladke, noise, p90, (i0 + idx[0]) * OKNO, (i0 + idx[-1] + 1) * OKNO - 0.05,
+                                     dlouha_pauza=True)
             pauzy.append((konec_reci, (i0 + idx[-1] + 1) * OKNO))
     for x, y in mezery_mezi_slovy(en, slova or [], od, do, max_pauza):
         pauzy = [(a, b) for a, b in pauzy if not (a >= x - 0.02 and b <= y + 0.02)]   # tichá místa uvnitř pauzy
@@ -377,7 +382,9 @@ def rozdel_na_ticha(en, od, do, slova=None, tempo="bezne"):
     if nadech:
         pauzy = [(a + min(nadech, b - a - 0.12), b) if b - a >= DLOUHA_PAUZA else (a, b) for a, b in pauzy]
     for konec_casti, nova_zacatek in pauzy:
-        if konec_casti >= nova_zacatek - 0.02 or konec_casti - zacatek < MIN_CAST or do - nova_zacatek < MIN_CAST:
+        # po ponechání doznění zbylo míň než MIN_REZ ticha: takový střih nic nezkrátí, jen cukne obraz a usekne
+        # konec doznění (OVĚŘENO 6. 12. 2026, „realita“: zbylo 50 ms)
+        if konec_casti >= nova_zacatek - MIN_REZ or konec_casti - zacatek < MIN_CAST or do - nova_zacatek < MIN_CAST:
             continue
         if konec_casti < zacatek:      # překryv s předchozí pauzou
             continue

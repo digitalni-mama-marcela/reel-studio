@@ -165,6 +165,13 @@ def umisti(osa, styl_nazev, obliceje):
         if styl["hook"].get("posun_y"):
             # věta zákaznice „hook nahoru / dolů“ (krok styl --veta): posun v px, horní bezpečné pásmo se nepouští
             h["y"] = int(max(HORNI_OKRAJ, min(VYSKA - DOLNI_OKRAJ - 80, h["y"] + int(styl["hook"]["posun_y"]))))
+        hlava = poloha.sjednoceni(obliceje, h["od"], h["do"])
+        if ok and hlava and h.get("efekt") and styl["hook"].get("stred_nad_hlavou") and not styl["hook"].get("posun_y"):
+            # nadpis nad hlavou uprostřed volného místa mezi horním bezpečným okrajem a hlavou (Marcela 7. 12. 2026)
+            from . import efekty
+            _, vb = efekty.velikost_bloku(dict(h, velikost=h["velikost"]), styl["hook"])
+            if h["y"] + vb <= hlava[1]:
+                h["y"] = max(HORNI_OKRAJ, int((HORNI_OKRAJ + hlava[1]) / 2 - vb / 2))
     for m in osa.get("mini", []):
         from . import efekty
         if m.get("styl_puvodni"):
@@ -201,7 +208,11 @@ def umisti(osa, styl_nazev, obliceje):
                 hlava_u_okraje = bool(okno) and okno[1] < HORNI_OKRAJ + 180
                 if not vejde and okno and sb <= SIRKA - 2 * BOK and not hlava_u_okraje:
                     bez_karty = m.get("styl") in ("mini_nahore", "slovo_velke") or (m.get("styl", "mini") == "mini" and "mini_nahore" in styl)
-                    za = bool(m.get("za_hlavou") or styl.get("mini_nahore" if bez_karty and m.get("styl") != "slovo_velke" else m.get("styl", "mini"), {}).get("za_hlavou"))
+                    st_za = styl.get("mini_nahore" if bez_karty and m.get("styl") != "slovo_velke" else m.get("styl", "mini"), {})
+                    # stejné pravidlo jako kreslení (titulky.Kreslic.za_hlavou): nadpis jde za osobu, i když to vzhled
+                    # neříká. Dřív se tu bralo „vpředu“, nadpis sedl do vlasů a hlava zakryla prostřední slova
+                    # (OVĚŘENO 6. 12. 2026, vzhled marcela: „Záložky. Screen… Chaos.“)
+                    za = bool(m["za_hlavou"]) if m.get("za_hlavou") is not None else bool(st_za.get("za_hlavou", True))
                     # za hlavou: aspoň 70 % písmen vidět; jedno obří slovo smí hlouběji (Marcela 19. 10.: NADPIS větší)
                     m["vlasy_podil"] = (0.5 if m.get("styl") == "slovo_velke" else 0.35) if za else (0.40 if bez_karty else 0.28)
                     on = okno_pro_nadpis(okno, m["vlasy_podil"])

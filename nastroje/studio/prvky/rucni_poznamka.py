@@ -25,8 +25,11 @@ SIPKA_W, SIPKA_H = 190, 150
 ZA_HLAVOU = True          # pravidlo Marcely 3. 11. 2026: efekty vždy za osobou (maska)
 
 
-def _s(styl):
-    return dict(VYCHOZI_STYL, **(styl or {}))
+def _s(styl, spec=None):
+    s = dict(VYCHOZI_STYL, **(styl or {}))
+    if spec and spec.get("velikost"):
+        s["velikost"] = int(spec["velikost"])      # menší poznámka vedle hlavy (pripravit)
+    return s
 
 
 def _rozmer(spec, s):
@@ -37,8 +40,28 @@ def _rozmer(spec, s):
     return f, radky, int(w), int((a + d) * 0.95 * len(radky))
 
 
+VEDLE_HLAVY_VELIKOST = (80, 68)   # největší a nejmenší písmo poznámky vedle hlavy
+BOK = 60
+PRESAH = 50      # poznámka je za osobou: smí sáhnout do okraje obdélníku hlavy (ten má rezervu)
+
+
 def pripravit(spec, styl, kontext):
-    s = _s(styl)
+    hlava = kontext.get("okno") or kontext.get("okno_hlavy")
+    if hlava and spec.get("x") is None and spec.get("y") is None and spec.get("sipka", "vpravo") == "vpravo":
+        # menší a vedle hlavy, šipka míří k obličeji (Marcela 7. 12. 2026: „malinko zmenšit a dát vedle mojí hlavy“)
+        vel = VEDLE_HLAVY_VELIKOST[0]
+        while vel > VEDLE_HLAVY_VELIKOST[1]:
+            _, _, w, _ = _rozmer(spec, _s(styl, dict(spec, velikost=vel)))
+            if BOK + w + SIPKA_W * 0.35 <= hlava[0] + PRESAH:
+                break
+            vel -= 4
+        spec["velikost"] = vel
+        _, _, w, h = _rozmer(spec, _s(styl, spec))
+        spec["x"] = int(max(BOK, hlava[0] + PRESAH - SIPKA_W * 0.35 - w))
+        # konec šipky (pod textem) míří zhruba do výšky očí: horní třetina obličeje
+        spec["y"] = int(max(kontext["horni"], hlava[1] + 0.35 * (hlava[3] - hlava[1]) - h - SIPKA_H + 16))
+        spec["sipka_od"] = 0.75                   # šipka vychází z pravé části textu, ať dosáhne k hlavě
+    s = _s(styl, spec)
     _, _, w, h = _rozmer(spec, s)
     spec["x"] = int(spec.get("x", 80))
     spec["y"] = int(spec.get("y", kontext["horni"] + 110))
@@ -69,7 +92,7 @@ def _krivka(p, x0, y0, x1, y1, ohyb):
 
 
 def vykresli(spec, styl, klic):
-    s = _s(styl)
+    s = _s(styl, spec)
     t, odchod = rozloz_klic(klic, spec, _konec(spec))
     f, radky, w, h = _rozmer(spec, s)
     pad = 30
@@ -87,7 +110,7 @@ def vykresli(spec, styl, klic):
     p = (t - _psani_s(spec)) / SIPKA_S
     if smer and p > 0:
         p = min(1.0, p)
-        sx = pad + w * (0.35 if smer == "vpravo" else 0.65)
+        sx = pad + w * (spec.get("sipka_od", 0.35) if smer == "vpravo" else 0.65)
         x0, y0 = sx, pad + h + 8
         x1, y1 = sx + (SIPKA_W * 0.55 if smer == "vpravo" else -SIPKA_W * 0.55), pad + h + SIPKA_H - 16
         ohyb = -40 if smer == "vpravo" else 40

@@ -97,7 +97,7 @@ STYLY = {
         "hook": {"pismo": "PlayfairDisplay-wght.ttf", "varianta": "Bold", "velikost": 92, "barva": (74, 51, 64),
                  "radek": 1.14, "max_sirka": 880, "stin": 0, "obrys": 0, "podklad": (251, 246, 239, 242),
                  "podklad_pad": (46, 30), "podklad_radius": 38, "marker": (212, 139, 160, 235),
-                 "barva_zvyrazneni": (251, 246, 239)},
+                 "barva_zvyrazneni": (251, 246, 239), "stred_nad_hlavou": True},
         "mini": {"pismo": "Montserrat-wght.ttf", "varianta": "Bold", "velikost": 46, "barva": (74, 51, 64),
                  "barva_zvyrazneni": (74, 51, 64), "marker": (245, 214, 217, 240), "radek": 1.22, "max_sirka": 780,
                  "podklad": (251, 246, 239, 240), "podklad_pad": (34, 22), "podklad_radius": 28},
@@ -105,7 +105,9 @@ STYLY = {
         # nadpis nad hlavou (když se nevejde pod bradu): bílé tučné bezpatkové písmo se stínem, bez karty, na dva řádky
         "mini_nahore": {"pismo": "Montserrat-wght.ttf", "varianta": "ExtraBold", "velikost": 64, "barva": (255, 255, 255),
                         "barva_zvyrazneni": (212, 139, 160), "marker": (0, 0, 0, 0), "radek": 1.12, "max_sirka": 940,
-                        "podklad": None, "podklad_pad": (16, 10), "stin": 10, "stin_sila": 0.6, "stin_posun": 6},
+                        "podklad": None, "podklad_pad": (16, 10), "stin": 10, "stin_sila": 0.6, "stin_posun": 6,
+                        # uprostřed volného místa nad hlavou, za osobou (Marcela 7. 12. 2026)
+                        "za_hlavou": True, "stred_nad_hlavou": True},
         # jedno velké slovo (NADPIS) jako titulek z časopisu: patkové kapitálky, bílé, se stínem
         "slovo_velke": {"pismo": "PlayfairDisplay-wght.ttf", "varianta": "Bold", "velikost": 150, "barva": (255, 255, 255),
                         "barva_zvyrazneni": (212, 139, 160), "marker": (0, 0, 0, 0), "radek": 1.0, "max_sirka": 1000,

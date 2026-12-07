@@ -454,6 +454,40 @@ def _hook_opakuje_vetu(text, slova):
     return bool(nadpis) and nadpis in norm(" ".join(w["w"] for w in slova))
 
 
+def _rozdel_nadpis(text):
+    """Krátký nadpis nad hlavou na řádky (Marcela 7. 12. 2026: „Nápad?“ na jeden řádek, „Hned ho namluv.“ na druhý,
+    „Záložky. / Screenshoty. / Chaos.“ pod sebe). 2 až 3 krátké věty = věta na řádek; jinak dva řádky co nejvíc
+    stejně dlouhé; do tří slov zůstane jeden řádek."""
+    vety = [v.strip() for v in re.split(r"(?<=[.?!])\s+", text.strip()) if v.strip()]
+    if 2 <= len(vety) <= 3 and all(len(v.split()) <= 4 for v in vety):
+        return vety
+    slova = text.split()
+    if len(slova) <= 3:
+        return [text.strip()]
+    nej = min(range(1, len(slova)), key=lambda i: max(len(" ".join(slova[:i])), len(" ".join(slova[i:]))))
+    return [" ".join(slova[:nej]), " ".join(slova[nej:])]
+
+
+PSANI_PAUZA_S = 0.15     # pauza mezi dopsaným řádkem a dalším řádkem psacího stroje
+
+
+def _psaci_stroj(spec, od_prvniho=0.0):
+    """Všechny řádky nadpisu se píšou po písmenech jeden po druhém (psací stroj, Marcela 7. 12. 2026).
+    Zvuk klávesnice k písmenům doplní krok vzhled sám (efekty.casy_psani)."""
+    from . import efekty as _ef
+    rr = _ef.radky(spec)
+    rs = list(spec.get("radky_styl") or [])
+    rs += [{"pomer": 1.0}] * (len(rr) - len(rs))
+    zp, t = [], od_prvniho
+    for r in rr:
+        zp.append(round(t, 2))
+        t += len(r) * _ef.PISMENO_S + PSANI_PAUZA_S
+    spec["radky_styl"] = [dict(x, psani=True) for x in rs[:len(rr)]]
+    spec["zpozdeni_radku"] = zp
+    spec["efekt"] = "zadny"
+    spec["do"] = round(max(spec["do"], spec["od"] + t + 1.2), 2)
+
+
 def _vychozi_hook(text, max_slov=10):
     """Výchozí hook bez zadání: první věta reelu po první tečku, otazník nebo vykřičník, nejvýš max_slov slov."""
     import re as _re
@@ -609,6 +643,8 @@ def krok_vzhled(a):
         if not any(r["prvek"] in ("hook", "karty_slov") for r in plan["radky"]):
             osa["hook"] = None            # plán je závazný: bez řádku hook žádná karta hooku
         hook_efektu = a.hook or next((rr.get("obsah", "").replace(" | ", " ") for rr in hook_radky if rr.get("obsah")), None)
+        if hook_efektu:
+            hook_efektu = " ".join(re.sub(r"[*/]", " ", hook_efektu).split())   # skládaný nadpis „malé / *VELKÉ*“ bez značek
         kontext_efektu = {"vety": [{"id": vid_, "text": vety_text.get(vid_, ""), "od": veta_slova[vid_][0]["start"], "do": veta_slova[vid_][-1]["end"]}
                                    for vid_ in dict.fromkeys(v_ for u in osa["useky"] for v_ in u.get("vety", [])) if vid_ in veta_slova],
                           "delka_reelu": osa["delka"], "delka_videa": sum(float(kl.get("delka") or 0) for kl in klipy),
@@ -664,15 +700,30 @@ def krok_vzhled(a):
             elif prvek == "hook":
                 # titulky schovat, jen když nadpis říká totéž co věta (24. 11. 2026: vlastní nadpis Marcely
                 # „Přesně ten produkt…“ nad jinou první větou schoval titulky na prvních 5 s)
+                skladany = "/" in obsah
+                if skladany:
+                    # nadpis jako z grafického programu (Marcela 7. 12. 2026: „takhle je to odstavec, ne nadpis“):
+                    # řádky oddělené lomítkem, řádek mezi hvězdičkami velký, ostatní malou kurzívou; naskakují postupně
+                    radky_h = [x.strip() for x in obsah.split("/") if x.strip()]
+                    velke_h = [x.startswith("*") and x.endswith("*") and len(x) > 2 for x in radky_h]
+                    obsah = "\n".join(x.strip("*").strip() for x in radky_h)
                 osa["hook"] = {"text": obsah, "od": 0.1, "do": round(min(max(do_v + 0.4, 2.6), 5.0), 2),
-                               "skryt_titulky": _hook_opakuje_vetu(obsah, veta_slova[vid])}
-                if titulky.STYLY[styl]["hook"].get("podklad"):
+                               "skryt_titulky": _hook_opakuje_vetu(obsah.replace("\n", " "), veta_slova[vid])}
+                if skladany:
+                    osa["hook"].update({"efekt": "zadny", "velikost": titulky.STYLY[styl]["hook"]["velikost"],
+                                        "radky_styl": [{"pomer": 1.0} if v else {"pomer": 0.62, "pismo": "InstrumentSerif-Italic.ttf", "varianta": None}
+                                                       for v in velke_h],
+                                        "zpozdeni_radku": [round(0.3 * j, 2) for j in range(len(radky_h))]})
+                elif titulky.STYLY[styl]["hook"].get("podklad"):
                     osa["hook"].update({"efekt": "pop", "zvyraznit": [max(obsah.split(), key=len)], "marker_od": 0.35,
                                         "velikost": titulky.STYLY[styl]["hook"]["velikost"]})
             elif prvek == "mini" and ("/" in obsah or (len(obsah) > 2 and obsah.startswith("*") and obsah.endswith("*"))):
                 # i jeden řádek mezi hvězdičkami (*MÁLO ČASU*) je velký nadpis nad hlavou, hvězdičky se nekreslí
                 # řádky oddělené lomítkem; řádek mezi hvězdičkami je velký, ostatní malé (Marcela 20. 10.)
                 radky_o = [x.strip() for x in obsah.split("/") if x.strip()]
+                if len(radky_o) == 1 and len(radky_o[0]) > 2 and radky_o[0].startswith("*") and radky_o[0].endswith("*"):
+                    # jeden velký nadpis nad hlavou se sám rozdělí na krátké řádky (Marcela 7. 12. 2026)
+                    radky_o = ["*%s*" % x for x in _rozdel_nadpis(radky_o[0].strip("*").strip())]
                 rs, cisty = [], []
                 for radek_t in radky_o:
                     velky = radek_t.startswith("*") and radek_t.endswith("*") and len(radek_t) > 2
@@ -717,7 +768,10 @@ def krok_vzhled(a):
                     else:
                         osa["mini"][-1]["zpozdeni_radku"] = zp
                     osa["mini"][-1]["do"] = round(max(osa["mini"][-1]["do"], od_v + zp[-1] + 1.5), 2)
-                if any(r.get("psani") for r in rs):
+                if rad.get("psani"):
+                    # psací stroj: všechny řádky se píšou po písmenech jeden po druhém (Marcela 7. 12. 2026)
+                    _psaci_stroj(osa["mini"][-1])
+                elif any(r.get("psani") for r in rs):
                     # řádek psaný po písmenech začne, až velký řádek dojede (Marcela 29. 10., vzor se zvukem klávesnice)
                     osa["mini"][-1]["zpozdeni_radku"] = [0.35 if r.get("psani") else 0.0 for r in rs]
             elif prvek == "mini":
