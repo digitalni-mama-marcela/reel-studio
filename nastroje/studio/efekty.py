@@ -5,6 +5,7 @@ se rozjede pod slovem). Vstup se animuje (vyskočení, nebo vjezd zleva), řádk
 na konci blok zmizí. Kreslí se v Pillow po snímcích, emoji je obrázek (balicek/pisma/emoji, licence Apache 2.0).
 Stejný vzhled musí jít zapsat do CapCutu, animace tam jsou ale NEOVĚŘENO.
 """
+import re
 from pathlib import Path
 
 from PIL import ImageFilter, Image, ImageChops, ImageDraw
@@ -15,6 +16,8 @@ VSTUP_S = 0.40       # délka vstupní animace celého bloku
 VYSTUP_S = 0.25      # délka mizení
 RADEK_S = 0.30       # za jak dlouho naskočí jeden řádek
 PISMENO_S = 0.045    # psaní po písmenech (řádek s radky_styl[i]["psani"]), jako na klávesnici
+SKRT_S = 0.28        # červené přeškrtnutí řádku (spec["preskrtnout_od"])
+BARVA_SKRTU = (229, 56, 59)
 
 
 def _ease_out_cubic(p):
@@ -101,9 +104,29 @@ def casy_psani(spec):
     return out
 
 
+def _cislo_v_case(r, spec, t_rel):
+    """Nadpis s číslem, které naběhne od nuly (spec["nabeh_cisla"] = délka v s, Marcela 6. 12. 2026): první číslo
+    v řádku („20 000“, „10“) se v čase t_rel ukáže jako mezihodnota, mezery mezi tisíci zůstanou."""
+    d = float(spec.get("nabeh_cisla") or 0)
+    if d <= 0 or t_rel >= d:
+        return r
+    m = re.search(r"\d[\d  ]*\d|\d", r)
+    if not m:
+        return r
+    cil = int(re.sub(r"\D", "", m.group(0)))
+    p = 1 - (1 - _clamp(t_rel / d)) ** 3                     # rychle na začátku, zpomalí ke konci
+    v = int(round(cil * p))
+    txt = "{:,}".format(v).replace(",", " ") if (" " in m.group(0) or " " in m.group(0)) else str(v)
+    return r[:m.start()] + txt + r[m.end():]
+
+
 def delka_vstupu(spec):
     zp = spec.get("zpozdeni_radku") or [0.0]
     konec = max(VSTUP_S, max(zp) + RADEK_S)
+    if spec.get("nabeh_cisla"):
+        konec = max(konec, float(spec["nabeh_cisla"]))
+    if spec.get("preskrtnout_od") is not None:
+        konec = max(konec, float(spec["preskrtnout_od"]) + SKRT_S)
     for _, od, n in casy_psani(spec):
         konec = max(konec, od + n * PISMENO_S)
     for r in spec.get("radky_styl") or []:
@@ -150,7 +173,9 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
     text_img = Image.new("RGBA", img.size, (0, 0, 0, 0))
     td = ImageDraw.Draw(text_img)
     y_radku = pad + py
+    pozice = []
     for i, r in enumerate(rr):
+        r = _cislo_v_case(r, spec, t_rel)
         font = fonty[i]
         vr = vrs[i]
         mezera_sirka = font.getlength(" ")
@@ -173,6 +198,7 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
         x = pad + px + (w - 2 * px - sirka_r) / 2
         y = y_radku + dy
         y_radku += vr
+        pozice.append((x, y, sirka_r, vr, font, a))
         # slovo po slovu kvůli zvýraznění
         casti = r.split(" ")
         slova_od = rs_bloku[i].get("slova_od") if i < len(rs_bloku) else None
@@ -212,6 +238,15 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
                 ea = e.getchannel("A").point(lambda v, a=a: int(v * a / 255))
                 e.putalpha(ea)
                 text_img.alpha_composite(e, (int(cx - mezera_sirka + spec["velikost"] * 0.2 + 2), int(y + vr * 0.06)))
+    if spec.get("preskrtnout_od") is not None and pozice:
+        # červená čára přes první řádek zleva doprava (dřív → teď, Marcela 6. 12. 2026)
+        ps = _ease_out_cubic(_clamp((t_rel - float(spec["preskrtnout_od"])) / SKRT_S))
+        if ps > 0:
+            x, y, sw, vr, font, a = pozice[0]
+            bb = font.getbbox("H")
+            ys = y + (bb[1] + bb[3]) / 2 + 2
+            tl = max(6, int((bb[3] - bb[1]) * 0.16))
+            td.line((x - 12, ys + 3, x - 12 + (sw + 24) * ps, ys - 3), fill=BARVA_SKRTU + (a,), width=tl)
     if styl.get("stin"):
         # měkký stín pod textem (bez podkladu), ať je bílé písmo čitelné na světlé stěně
         stin = Image.new("RGBA", img.size, barva_stinu(styl.get("barva"), styl) + (0,))

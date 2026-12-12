@@ -681,6 +681,11 @@ def krok_vzhled(a):
                     nesestavene.append("%s u věty %s: %s" % (_styl.PRVKY_TEXT.get(prvek, prvek), vid, duvod_e))
                 else:
                     osa["prvky"].extend(spec_e if isinstance(spec_e, list) else [spec_e])
+                    if rad.get("zvuk"):
+                        # zvuk na začátku efektu z knihovny (6. 12. 2026: tikání u počítadla), jako u ostatních řádků
+                        prvni = spec_e[0] if isinstance(spec_e, list) else spec_e
+                        osa.setdefault("zvuky", []).append({"typ": rad["zvuk"], "cas": round(max(0.0, prvni["od"]), 2),
+                                                            "db": float(rad.get("zvuk_db", -16))})
                 continue
             if prvek == "karty_slov" and "karty_slov" in dostupne:
                 karty = [c.strip() for c in obsah.split("|") if c.strip()]
@@ -941,12 +946,27 @@ def krok_vzhled(a):
                           "nadpis": nadpis_z, "polozky": polozky_z}
                 if casy_z:
                     spec_z["casy"] = casy_z
+                if rad.get("odchod"):
+                    spec_z["odchod"] = rad["odchod"]      # "odhod": karta na konci odletí (6. 12. 2026)
                 osa["prvky"].append(spec_z)
             elif prvek == "nalepky" and "nalepky" in dostupne:
                 slova_p = [x.strip() for x in obsah.split(",") if x.strip()]
                 # štítky nesou slova samy, titulky se po tu dobu schovají (jinak se s nimi ve spodní části potkají)
                 osa["prvky"].append({"typ": "nalepky", "od": round(od_v, 2), "do": round(max(do_v + 0.4, od_v + 2.2), 2), "preskrtnout": slova_p, "stitky": [],
                                      "skryt_titulky": True})
+            elif prvek in dostupne and getattr(_prvky.modul(prvek), "Z_PLANU", False):
+                # prvky „k tomu, co říkám“ (11. 12. 2026): dostanou časy slov věty a samy si podle nich načasují
+                # naskočení; vlastní nastavení v řádku plánu pod klíčem "nastaveni"; zvuky prvek navrhne sám
+                m_p = _prvky.modul(prvek)
+                pv = {"typ": prvek, "od": round(max(0.1, od_v), 2), "do": round(min(osa["delka"], max(do_v + 0.4, od_v + 1.5)), 2),
+                      # slova věty a všech dalších (výčet může pokračovat v další větě: „…fonty | a dokonce i zvukové“)
+                      "slova": [{"w": x["w"], "start": x["start"], "end": x["end"]} for x in osa["slova"] if x["start"] >= od_v - 0.05]}
+                pv.update(rad.get("nastaveni") or {})
+                if hasattr(m_p, "z_planu"):
+                    m_p.z_planu(pv, osa["delka"])
+                osa["prvky"].append(pv)
+                if hasattr(m_p, "zvuky"):
+                    osa.setdefault("zvuky", []).extend(m_p.zvuky(pv))
             # volitelné doplňky řádku (2. 11.): "x"/"y" = pevná poloha nadpisu (střed x, horní okraj y, třeba nad prstem),
             # "efekt" = nástup nadpisu, "zvuk" = zvuk na začátku prvku (typ ze zvuky.ZVUKY, "zvuk_db"),
             # "skoky" = rychlé přiblížení na slovech: [["slovo", násobek], ...] na 0,3 s (jako střihy na detail)
@@ -959,6 +979,15 @@ def krok_vzhled(a):
                     m["efekt"] = rad["efekt"]
                 if rad.get("barva"):
                     m["radky_styl"] = [dict(r, barva=tuple(rad["barva"])) for r in (m.get("radky_styl") or [{"pomer": 1.0}])]
+                # 6. 12. 2026: "nabeh_cisla" = číslo v nadpisu naběhne od nuly za tolik sekund; "do_cas" = nadpis
+                # zůstane do tohoto času reelu; "preskrtnout_cas" = v tomto čase první řádek přeškrtne červená čára
+                if rad.get("nabeh_cisla"):
+                    m["nabeh_cisla"] = float(rad["nabeh_cisla"])
+                if rad.get("do_cas") is not None:
+                    m["do"] = round(float(rad["do_cas"]), 2)
+                    m["pevny_do"] = True          # zůstane i přes další nadpis (dřív a teď nad sebou)
+                if rad.get("preskrtnout_cas") is not None:
+                    m["preskrtnout_od"] = round(float(rad["preskrtnout_cas"]) - m["od"], 2)
             for pv in osa["prvky"][n_prv0:]:
                 if rad.get("oblast"):
                     pv["oblast"] = [int(v) for v in rad["oblast"]]      # kam prvek patří, třeba pás nad hlavou
@@ -999,7 +1028,7 @@ def krok_vzhled(a):
         zacatky = sorted(x["od"] for x in osa["mini"] + osa["prvky"] if x.get("typ") not in PRVKY_POZADI)
         for m in osa["mini"] + [x for x in osa["prvky"] if x["typ"] not in PRVKY_BEZ_ZKRACENI and not x.get("do_konce")]:
             dalsi = next((z for z in zacatky if z > m["od"] + 0.5), None)
-            if dalsi is not None and m["do"] > dalsi - 0.1:
+            if dalsi is not None and m["do"] > dalsi - 0.1 and not m.get("pevny_do"):
                 m["do"] = round(max(m["od"] + 1.0, dalsi - 0.1), 2)
         # Tlačítko Sledovat leží na hrudi jako karta výzvy: naskočí až po ní (konec reelu), výzva se případně zkrátí
         for sl in [x for x in osa["prvky"] if x["typ"] == "ig_sledovat"]:
@@ -1093,11 +1122,29 @@ def krok_vzhled(a):
     pouzit_zoom = a.zoom or ulozeno.get("zoom", False)
     if pouzit_zoom:
         rozmery = [poloha.rozmer_klipu(kl["cesta"])[:2] for kl in klipy]
-        zoom.plan_zoomu(osa, rozmery, vzorky)
+        # plán reelu "zoom_zivy": true (Marcela 6. 12. 2026): přiblížení střídavě asi po 3 s i pod nadpisy za hlavou
+        zivy = bool((plan or {}).get("zoom_zivy"))
+        filmovy = bool((plan or {}).get("zoom_filmovy"))
+        if filmovy:
+            # plynulé jízdy kamery jako ve filmu (Marcela 12. 12. 2026), přiblížení zůstává i pod nadpisy
+            zoom.plan_filmovy(osa, rozmery, vzorky)
+        elif zivy:
+            zoom.plan_zoomu(osa, rozmery, vzorky, urovne=zoom.UROVNE_ZIVE, max_cast=zoom.MAX_CAST_ZIVE,
+                            misto_pod=zoom.MISTO_POD_OBLICEJEM_ZIVE)
+        else:
+            zoom.plan_zoomu(osa, rozmery, vzorky)
         # při vložce a mřížce obraz žije prvkem, ne přibližováním (kniha střihu, část 8): zoom zpět na 1,0
         # totéž u nadpisů nad hlavou a velkých slov: přiblížený záběr by jim sebral místo nad hlavou
-        s_prvkem = [pv for pv in osa.get("prvky", []) if pv["typ"] in ("vlozka", "mrizka", "zed", "orbit")] + list(osa.get("mini", []))
-        for c in osa.get("casti", []):
+        # (živé přiblížení: nadpisy za hlavou zůstanou, osoba je překryje, a karta výzvy na hrudi taky)
+        s_prvkem = [pv for pv in osa.get("prvky", []) if pv["typ"] in ("vlozka", "mrizka", "zed", "orbit")] + \
+            [m for m in osa.get("mini", []) if not zivy]
+        if zivy:
+            # výzva na konci: záběr se oddálí na celý (jako ve vzoru), karta komentáře nad hlavou pak není za vlasy
+            vyzvy = [m["od"] for m in osa.get("mini", []) if m.get("vyzva") or m.get("styl") == "mini_silny"] + \
+                [pv["od"] for pv in osa.get("prvky", []) if pv["typ"] in ("sprej", "ig_komentar", "ig_sledovat")]
+            if vyzvy:
+                s_prvkem.append({"od": min(vyzvy) - 0.05, "do": osa["delka"] + 1})
+        for c in ([] if filmovy else osa.get("casti", [])):
             if any(c["vystup_od"] < pv["do"] and c["vystup_od"] + c["delka"] > pv["od"] for pv in s_prvkem):
                 c["zoom"], c["posun_x"], c["posun_y"] = 1.0, 0.0, 0.0
     elif titulky.STYLY[styl].get("najezd"):
@@ -1138,6 +1185,8 @@ def krok_vzhled(a):
             from .prvky import zapisnik as _zap
             osa.setdefault("zvuky", []).extend({"typ": "cink", "cas": round(pv["od"] + c + _zap.FAJFKA_OD_S, 3), "db": -10}
                                                for c in pv["casy_rel"])
+            if pv.get("odchod") == "odhod":
+                osa["zvuky"].append({"typ": "whoosh", "cas": round(pv["do"] - _zap.ODHOD_S, 3), "db": -16})
     if styl_reelu.get("zvuky_nastaveni"):
         # výběr zvuků z knihovny a hlasitost (render je přimíchá přes zvuky.podle_nastaveni)
         osa["zvuky_nastaveni"] = styl_reelu["zvuky_nastaveni"]
@@ -1194,10 +1243,13 @@ def krok_vzhled(a):
     strih.uloz_osu(osa, prac / "casova-osa.json")
     strih.uloz_osu(osa, s["pracovni"] / "casova-osa-vzhled.json")
     otisk.uloz(otisk_vstupu, prac)
-    # menší verze pro telefon a snímky hotového videa ke kontrole (D29: Marcela je smí vidět, Claude taky)
-    telefon = s["vystup"] / ("reel-%d-telefon.mp4" % n)
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(mp4), "-vf", "scale=540:960", "-c:v", "libx264",
-                    "-preset", "fast", "-crf", "27", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(telefon)], check=False)
+    # menší verze pro telefon jen na přání (Marcela 12. 12. 2026: „neděj verze pro telefon, kvalita je špatná“,
+    # nastaveni.json "verze_pro_telefon": true); snímky hotového videa ke kontrole (D29: Marcela je smí vidět, Claude taky)
+    telefon = None
+    if (projekt.nastaveni(r) or {}).get("verze_pro_telefon"):
+        telefon = s["vystup"] / ("reel-%d-telefon.mp4" % n)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(mp4), "-vf", "scale=540:960", "-c:v", "libx264",
+                        "-preset", "fast", "-crf", "27", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(telefon)], check=False)
     snimky = prac / "snimky"
     snimky.mkdir(exist_ok=True)
     casy = [0.8] + [round(x["od"] + 0.6, 2) for x in osa["mini"]] + [round(osa["delka"] * f, 2) for f in (0.25, 0.5, 0.75)]
@@ -1210,10 +1262,10 @@ def krok_vzhled(a):
     cervene = [v for v in vysl if not v[1]]
     projekt.uloz_json(prac / "mereni.json", {"render": m, "kontrola": vysl, "text_problemy": problemy, "text_kontrol": kontrol,
                                               "varovani": varovani, "trvani_s": round(time.time() - t, 1)})
-    zprava = "reel %d ve vzhledu %s: délka %s, hook „%s“, %d stránek titulků, %d mikro-nadpisů, %d prvků (%s), %d vsuvek, zoom %s, text proti obličeji a okrajům %s (%d kontrol), hotovo za %.0f s. Soubor: %s (pro telefon %s). Snímky ke kontrole: %s." % (
+    zprava = "reel %d ve vzhledu %s: délka %s, hook „%s“, %d stránek titulků, %d mikro-nadpisů, %d prvků (%s), %d vsuvek, zoom %s, text proti obličeji a okrajům %s (%d kontrol), hotovo za %.0f s. Soubor: %s%s. Snímky ke kontrole: %s." % (
         n, styl, cas_text(osa["delka"]), hook_text[:60] if hook_text else "bez hooku", len(kreslic.stranky), len(osa["mini"]),
         len(osa.get("prvky", [])), ", ".join(x["typ"] for x in osa.get("prvky", [])) or "žádné", len(osa["vsuvky"]),
-        "ano" if pouzit_zoom else "ne", "v pořádku" if not problemy else "🔴 " + "; ".join(problemy[:3]), kontrol, time.time() - t, mp4, telefon.name, snimky)
+        "ano" if pouzit_zoom else "ne", "v pořádku" if not problemy else "🔴 " + "; ".join(problemy[:3]), kontrol, time.time() - t, mp4, (" (pro telefon %s)" % telefon.name) if telefon else "", snimky)
     if cervene or problemy:
         k.cervena(zprava, "podívej se na místa z kontroly; řekni, co posunout (hook níž, titulky menší), a udělám reel znovu.")
     else:

@@ -11,6 +11,7 @@ Spec v osa["prvky"]:
   karet    kolik karet vyletí (výchozí 16, nejvíc 24)
   stred    odkud karty vyletí (výchozí střed obrazu ve výšce hrudi)
   pad      čas reelu, kdy karty začnou padat (výchozí 0,5 s před koncem)
+  velikost_karty  násobek velikosti karty (výchozí 1,0 = 118 x 158 px)
   polomer  [od, do] jak daleko od středu karty doletí (výchozí 220 až 430 px; u záběru zblízka víc, ať nejsou za hlavou)
 """
 import math
@@ -35,7 +36,8 @@ def pripravit(spec, styl, kontext):
     for i in range(n):
         uhel = 2 * math.pi * i / n + rnd.uniform(-0.25, 0.25)
         r = rnd.uniform(*spec.get("polomer", (220, 430)))
-        x = min(SIRKA - 90, max(90, sx + math.cos(uhel) * r * 1.05))
+        okraj_x = max(90, int(KARTA_W * float(spec.get("velikost_karty", 1.0)) / 2) + 20)
+        x = min(SIRKA - okraj_x, max(okraj_x, sx + math.cos(uhel) * r * 1.05))
         y = min(VYSKA - 520, max(kontext["horni"] + 60, sy + math.sin(uhel) * r * 1.25))
         cile.append([x, y, rnd.uniform(-12, 12), rnd.uniform(0, 0.12), rnd.uniform(-90, 90)])
     spec["cile"], spec["start"] = cile, [sx, sy]
@@ -80,7 +82,9 @@ def vykresli(spec, styl, klic):
                 alfa *= max(0.0, 1 - tp / 0.55)
         if alfa <= 0.01:
             continue
-        k = karta_s_nahledem(spec["cesty"][i % len(spec["cesty"])], KARTA_W, KARTA_H, okraj=5, radius=6)
+        vel = float(spec.get("velikost_karty", 1.0))      # 11. 12. 2026: velké karty kolem hlavy (vzor se 3 kartami)
+        k = karta_s_nahledem(spec["cesty"][i % len(spec["cesty"])], int(KARTA_W * vel), int(KARTA_H * vel),
+                             okraj=max(5, int(5 * vel)), radius=max(6, int(6 * vel)))
         k = k.resize((max(1, int(k.width * meritko)), max(1, int(k.height * meritko))), Image.BILINEAR)
         k = k.rotate(r, resample=Image.BICUBIC, expand=True)
         _poloz(plat, nasob_alfu(k, alfa), x, y)

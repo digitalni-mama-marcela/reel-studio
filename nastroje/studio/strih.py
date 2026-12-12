@@ -31,6 +31,7 @@ MIN_OKNO = 0.03      # kratší mezera mezi slovy se nehledá, střih jde přesn
 MIN_CAST = 0.25      # kratší kus úseku se při zkracování ticha nevytváří
 MIN_REZ = 0.10       # kratší ticho se uvnitř úseku nevystřihuje (jen by cuklo obrazem)
 PODIL_TICHA = 0.20   # co je pod touhle částí hlasitosti řeči, je ticho (dech, šum)
+PODIL_DOZNENI_SLOVA = 0.004   # 11. 12. 2026: tichý konec slova u mikrofonu s bránou (asi 48 dB pod řečí)
 PRESAH_PRED = 0.15   # o kolik smí okno střihu sahat přes konec sousedního slova (jeho čas bývá moc dlouhý)
 MIN_ZBYTEK = 0.5     # kratší zbytek věty vedle vystřižené fráze se vystřihne taky (osamocené slůvko se ztrácí)
 PRESAH_DO = 0.02     # o kolik smí střih sahat do začátku vlastního slova (čas začátku bývá o něco pozdě)
@@ -165,6 +166,7 @@ def zarovnej_slova_na_signal(vety, en, min_posun=0.15):
             if (b - a) * OKNO >= min_posun and b * OKNO < w["end"]:
                 w["start"] = round(b * OKNO, 3)
                 posunuto += 1
+        w.setdefault("end_prepis", w["end"])       # konec podle přepisu, ať střih pozná tichý konec slova (11. 12. 2026)
         e = int(w["end"] / OKNO) - 1
         if 0 <= e < n and tichy[e]:
             b = e
@@ -249,6 +251,24 @@ def za_doznenim(hladke, noise, p90, t, strop, dlouha_pauza=False):
     if not len(zvuk):
         return t
     return max(t, min((b + int(zvuk[-1]) + 1) * OKNO + 0.06, strop))
+
+
+def neusekni_slovo(hladke, noise, p90, x, slova, strop):
+    """Střih za řečí (čas x) nesmí padnout před konec slova z přepisu, když tam ještě něco zní.
+    Mikrofon s bránou (v pauze digitální nula) dává tichým koncům slov 35 až 48 dB pod řečí, pod práh doznění:
+    „efek-ty“, „sestří-há“, „nadpi-s“ zněly polknuté (OVĚŘENO 11. 12. 2026, Marcela: „zní to, jako bych je polkla“;
+    střih padl 0,13 a 0,18 s před konec slova, za ním zvuk 38 až 45 dB pod řečí). Vrátí nový čas (nikdy dřív než x)."""
+    prah = noise + PODIL_DOZNENI_SLOVA * (p90 - noise)
+    for w in slova or []:
+        # zarovnání na signál posouvá konec slova zpátky na poslední hlasitou část; tichý konec („-ty“) tak vypadá jako
+        # ticho. Rozhoduje pozdější z obou konců a zvuk za střihem (OVĚŘENO 11. 12. 2026: „efekty“ 26,14 proti 26,46 s)
+        konec = max(float(w["end"]), float(w.get("end_prepis", w["end"])))
+        if konec <= x - 0.02 or konec - x >= 0.3:
+            continue
+        i0, i1 = int(x / OKNO), min(len(hladke), int((konec + 0.1) / OKNO))
+        if i1 > i0 and (hladke[i0:i1] > prah).any():
+            x = max(x, min(konec + 0.06, strop))
+    return x
 
 
 def tiche_misto(en, od, do, cil):
@@ -379,6 +399,8 @@ def rozdel_na_ticha(en, od, do, slova=None, tempo="bezne"):
         pauzy = [(a, b) for a, b in pauzy if not (a >= x - 0.02 and b <= y + 0.02)]   # tichá místa uvnitř pauzy
         pauzy.append((x, y))
     pauzy.sort()
+    # konec slova, které ještě zní, zůstane (11. 12. 2026); posouvá se jen začátek pauzy, pauza se pořád vystřihne
+    pauzy = [(neusekni_slovo(hladke, noise, p90, a, slova, b - MIN_REZ - 0.01), b) for a, b in pauzy]
     if nadech:
         pauzy = [(a + min(nadech, b - a - 0.12), b) if b - a >= DLOUHA_PAUZA else (a, b) for a, b in pauzy]
     for konec_casti, nova_zacatek in pauzy:
@@ -485,6 +507,7 @@ def hranice_slov(vety, idx, j, k, en, delka_klipu, vypln=None, gidx=None):
     # ticho. Proto se hledá skutečné ticho (pod PODIL_TICHA) aspoň 80 ms za tělem slova a po něm další zvuk
     # (nad PODIL_TICHA) ještě před koncem z přepisu; střih pak jde do nejtiššího místa té mezery.
     tichy = hladke <= noise + PODIL_TICHA * (p90 - noise)
+    mezera_v_slove = False
     if e - telo_konec > 0.15:
         g0 = kb + 1
         while g0 < i_do and not tichy[g0]:
@@ -497,6 +520,7 @@ def hranice_slov(vety, idx, j, k, en, delka_klipu, vypln=None, gidx=None):
             do = min(do, g1 * OKNO - 0.02)
             cil = (g0 + g1) / 2 * OKNO
             spodni = g0 * OKNO - PRESAH_DO
+            mezera_v_slove = True
     if do - od >= MIN_OKNO:
         vyst, j2 = tiche_misto(en, od, do, min(cil, do))
     else:
@@ -506,6 +530,12 @@ def hranice_slov(vety, idx, j, k, en, delka_klipu, vypln=None, gidx=None):
     po_dozneni = za_doznenim(hladke, noise, p90, vyst, min(next_start - 0.05, delka_klipu))
     if po_dozneni > vyst:
         vyst, j2 = po_dozneni, True
+    if not mezera_v_slove:
+        # tichý konec posledního slova věty u mikrofonu s bránou („efek-ty.“, „sestří-há.“, 11. 12. 2026); když přepis
+        # natáhl slovo přes mezeru do další věty (mezera_v_slove), konec z přepisu neplatí a nic se neprodlužuje
+        po_slove = neusekni_slovo(hladke, noise, p90, vyst, [slova[k - 1]], min(next_start - 0.05, delka_klipu))
+        if po_slove > vyst:
+            vyst, j2 = po_slove, True
     return vst, vyst, j1, j2
 
 

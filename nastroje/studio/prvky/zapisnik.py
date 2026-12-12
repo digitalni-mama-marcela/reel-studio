@@ -17,6 +17,8 @@ Spec v osa["prvky"]:
             od 0,8 s po začátku do 0,6 s před koncem
   y         volitelné, horní okraj karty; výchozí 420 px, když tam není obličej, jinak nad něj nebo pod něj
   emoji     volitelné, znak z balicek/pisma/emoji za nadpisem
+  odchod    volitelné, "odhod": na konci karta odletí nahoru a otočí se (jako odhozená, Marcela 6. 12. 2026);
+            výchozí krátké zmizení
 
 Po pripravit() jsou v spec: x, y, sirka, vyska (obdélník karty bez kroužků nad ní), velikost (písmo položek),
 casy_rel (časy položek od začátku prvku), varovani (když se karta nevejde mezi obličej a bezpečné pásmo).
@@ -49,6 +51,7 @@ VYCHOZI_STYL = {
 
 VSTUP_S = 0.35              # karta vyjede shora
 VYSTUP_S = 0.25             # zmizení na konci
+ODHOD_S = 0.45              # odhození na konci (odchod "odhod"): odlet nahoru s otočením
 POLOZKA_S = 0.25            # položka se objeví
 FAJFKA_OD_S = 0.15          # fajfka začne po objevení položky
 FAJFKA_S = 0.22             # tah fajfky
@@ -195,11 +198,15 @@ def stav(spec, t):
     if t_rel < 0 or t >= spec["do"]:
         return None
     zbyva = spec["do"] - t
-    if zbyva < VYSTUP_S:
+    if zbyva < _vystup_s(spec):
         return -(int(zbyva * FPS) + 1)
     if t_rel < max(VSTUP_S, _konec_animace(spec)):
         return int(t_rel * FPS)
     return "s"
+
+
+def _vystup_s(spec):
+    return ODHOD_S if spec.get("odchod") == "odhod" else VYSTUP_S
 
 
 @lru_cache(maxsize=16)
@@ -285,6 +292,10 @@ def vykresli(spec, styl, klic):
         t_rel, alfa_celku = klic / FPS, 1.0
     else:
         t_rel, alfa_celku = 99.0, _clamp(((-klic - 1) / FPS) / VYSTUP_S)
+    odhod = 0.0
+    if klic != "s" and klic < 0 and spec.get("odchod") == "odhod":
+        odhod = 1.0 - _clamp(((-klic - 1) / FPS) / ODHOD_S)       # 0 na začátku odletu, 1 na konci
+        alfa_celku = 1.0 - _clamp((odhod - 0.7) / 0.3)
     velikost = spec["velikost"]
     im = _papir(spec.get("nadpis") or "", spec.get("emoji") or "", len(spec["polozky"]), velikost, ks).copy()
     w, h, nadpis_h, radek, _ = _rozmery(spec, styl, velikost)
@@ -311,13 +322,25 @@ def vykresli(spec, styl, klic):
     # vjezd shora s malým přeskokem, náklon, zmizení
     pv = _clamp(t_rel / VSTUP_S)
     dy = -VJEZD_PX * (1 - _ease_out_back(pv))
-    if styl.get("naklon"):
+    dx = 0
+    if odhod > 0:
+        # odhození: rozjede se pomalu a zrychluje nahoru a doprava, otáčí se (ease in)
+        e = odhod ** 2
+        dy -= 1500 * e
+        dx = int(260 * e)
+        sirka0, vyska0 = im.size
+        im = im.rotate((styl.get("naklon") or 0) - 28 * e, resample=Image.BICUBIC, expand=True)
+        dx -= (im.width - sirka0) // 2
+        dy -= (im.height - vyska0) // 2
+    elif styl.get("naklon"):
         im = im.rotate(styl["naklon"], resample=Image.BICUBIC, expand=False)
     alfa = alfa_celku * _clamp(pv / 0.4)
     if alfa < 1.0:
         im.putalpha(ImageChops.multiply(im.getchannel("A"), Image.new("L", im.size, int(255 * alfa))))
-    x = spec["x"] - LEM
+    x = spec["x"] - LEM + dx
     y = int(round(spec["y"] - KROUZKY_NAD - LEM + dy))
+    if y + im.height <= 0 or x >= SIRKA:
+        return Image.new("RGBA", (1, 1), (0, 0, 0, 0)), (0, 0)
     if x < 0 or y < 0:
         orez = (max(0, -x), max(0, -y), im.width, im.height)
         im = im.crop(orez)

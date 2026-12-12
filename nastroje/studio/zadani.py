@@ -830,6 +830,10 @@ def _sestav_spec(reel, karta, rad, od_v, do_v, kontext):
                     if hx not in barvy:
                         barvy.append(hx)
         barvy = (barvy + ["#FFFFFF", "#1F2A44", "#E9C46A", "#F4A261", "#2A9D8F"])[:5]
+        if rad.get("barvy"):                     # 11. 12. 2026: barvy značky z řádku plánu (nápisy jsou bílé, karta má ukázat paletu)
+            barvy = [str(b) for b in rad["barvy"]][:5]
+        if rad.get("pismo"):
+            pismo = str(rad["pismo"])
         spec.update({"nadpis": "tvůj vzhled", "podpis": "na míru tobě", "meritko": 1.3, "varianty": [
             {"cas": spec["od"], "pismo": pismo, "nazev": Path(pismo).stem.split("-")[0], "barvy": barvy}]})
         return spec, None
@@ -845,6 +849,15 @@ def _sestav_spec(reel, karta, rad, od_v, do_v, kontext):
             spec["nazev"] = h("nazev") or "moje videa"
         if karta == "roj_karet":
             spec["do"] = round(min(delka, max(do_v, od_v + 1.4)), 2)
+            # z řádku plánu (11. 12. 2026, vzor se 3 kartami kolem hlavy): kolik karet a jak daleko od středu
+            if rad.get("karet"):
+                spec["karet"] = int(rad["karet"])
+            if rad.get("polomer"):
+                spec["polomer"] = [float(x) for x in rad["polomer"]][:2]
+            if rad.get("stred"):
+                spec["stred"] = [int(x) for x in rad["stred"]][:2]
+            if rad.get("velikost_karty"):
+                spec["velikost_karty"] = float(rad["velikost_karty"])
         return spec, None
     if karta == "ikony":
         soubory = _soubory(reel, h("soubory"))[:5]

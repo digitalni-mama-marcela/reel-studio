@@ -176,6 +176,16 @@ not finish, trying again (attempt 2 of 3)`, česky „⏳ Stahování se nedokon
    Další prvky, které zákaznice může do řádku chtít: `karticky` (3 až 5 screenshotů s náklonem), `velke_slovo`,
    `orbit` (obálky reelů krouží kolem ní, obsah `*` = všechny obrázky z podkladů), `zed` (Instagram zeď za ní),
    `prulet` (průlet střihem: jen u věty, která začíná střihem; kamera se ponoří do ní a vynoří v dalším záběru).
+   **Efekty k tomu, co říká** (12. 12. 2026): ukazují doslova, co věta říká, a samy se načasují na slova věty.
+   Vlastní nastavení patří do řádku pod klíč `"nastaveni"`. Všechny jdou za osobu.
+   `hook_pozadi` (obří nadpis za ní jako na obálce časopisu, `"nastaveni": {"radky": ["*malá kurzíva*", "VELKÝ ŘÁDEK"]}`),
+   `vystrizek` (nůžky obstřihnou její malý portrét do nálepky; potřebuje PNG bez pozadí v PODKLADY-SEM,
+   `"nastaveni": {"soubor": "<název>.png", "stred": [830, 400]}`), `nuzky` (čára a nůžky přestříhnou obraz na slovo
+   z `"slovo"`), `barvy_fonty` (barevné tečky a slovo, které střídá písma), `zvuky_bubliny` (zvuky jako komiksové
+   bubliny), `vyhledavani` (vyhledávací řádek, `"text"` se píše po písmenech), `hodiny` (ručičky se roztočí na „kolik času“).
+   **Plynulé přiblížení** (12. 12. 2026): `"zoom_filmovy": true` v plan-strihu.json (vedle `"radky"`). Kamera
+   pomalu jede dovnitř a ven a skoky ze zoom řádků (`"skoky": [["slovo", 1.3]]`, `"skok_s": 0.6`) jsou plynulé jízdy,
+   ne střih. Nabídni ho, když jí přiblížení připadá useknuté.
    **B-roll pod hlasem** (Marcela 24. 11. 2026): záběry přes celý obraz, její hlas běží dál, titulky a efekty taky.
    Výsledek je vždycky hotové video ze studia (žádný CapCut). Záběry bere ze složky PODKLADY-SEM/B-ROLL v reelu
    (ty dá studio samo) a ze stálé složky MOJE-ZABERY vedle reelů (ty jen tam, kam je přiřadíš). Postup:
