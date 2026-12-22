@@ -115,7 +115,8 @@ jobs:
             powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; \$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \$s.SetOutputToWaveFile('$RUNNER_TEMP\\hlas.wav'); \$s.Speak('$TEXT'); \$s.Dispose()"
             HLAS="$RUNNER_TEMP/hlas.wav"
           else
-            say -o "$RUNNER_TEMP/hlas.aiff" "$TEXT"
+            # pauzy mezi větami: hlas Macu se 22. 12. změnil a přepis bez nich spojil tři věty do jedné
+            say -o "$RUNNER_TEMP/hlas.aiff" "$(printf '%s' "$TEXT" | sed 's/\. /. [[slnc 700]] /g')"
             HLAS="$RUNNER_TEMP/hlas.aiff"
           fi
           "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30" -i "$HLAS" -shortest \
