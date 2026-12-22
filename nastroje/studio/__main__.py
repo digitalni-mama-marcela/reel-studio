@@ -143,6 +143,7 @@ def _kopie_nahravek(a, r, s):
 
 
 def krok_kontrola_videa(a):
+    bez_zvuku = bool(getattr(a, "broll", False))
     r = _reel(a.reel)
     s = projekt.slozky(r)
     k = Krok("Kontrola videa", s["pracovni"])
@@ -156,7 +157,7 @@ def krok_kontrola_videa(a):
     for n, v in enumerate(videa, 1):
         slozka = s["pracovni"] / ("klip-%d" % n)
         t = time.time()
-        ok, zprava, udelej, info = kontrola_videa.kontrola(v, slozka)
+        ok, zprava, udelej, info = kontrola_videa.kontrola(v, slozka, bez_zvuku=bez_zvuku)
         k.info("Klip %d (%s): %s%s" % (n, v.name, zprava, "" if ok else " 🔴 " + (udelej or "")))
         if ok:
             klipy.append({"n": n, "original": str(v), "pouzit": info["pouzit"], "delka_s": info["delka_s"], "natoceno": kontrola_videa.cas_vzniku(v),
@@ -719,9 +720,26 @@ def krok_vzhled(a):
                                         "radky_styl": [{"pomer": 1.0} if v else {"pomer": 0.62, "pismo": "InstrumentSerif-Italic.ttf", "varianta": None}
                                                        for v in velke_h],
                                         "zpozdeni_radku": [round(0.3 * j, 2) for j in range(len(radky_h))]})
+                    # vlastní písmo, velikost a barva každého řádku z plánu (Marcela 14. 12. 2026: nadpis jako ve vzoru,
+                    # „malé VERZÁLKY / tučný řádek / kurzíva“, jejími písmy); "zpozdeni_radku" a "do_cas" volitelně
+                    if rad.get("radky_styl"):
+                        osa["hook"]["radky_styl"] = [dict(r, barva=tuple(r["barva"])) if r.get("barva") else dict(r)
+                                                     for r in rad["radky_styl"]]
+                    if rad.get("zpozdeni_radku"):
+                        osa["hook"]["zpozdeni_radku"] = [float(x) for x in rad["zpozdeni_radku"]]
                 elif titulky.STYLY[styl]["hook"].get("podklad"):
                     osa["hook"].update({"efekt": "pop", "zvyraznit": [max(obsah.split(), key=len)], "marker_od": 0.35,
                                         "velikost": titulky.STYLY[styl]["hook"]["velikost"]})
+                if rad.get("do_cas") is not None:
+                    osa["hook"]["do"] = round(float(rad["do_cas"]), 2)
+                if rad.get("podtrhnout"):
+                    # červené podtržení slova v nadpisu, když to slovo zazní (Marcela 14. 12. 2026);
+                    # {"slovo": "nebezpečnější", "barva": [r, g, b]} nebo jen slovo; "cas" = pevný čas reelu
+                    pt = rad["podtrhnout"] if isinstance(rad["podtrhnout"], dict) else {"slovo": str(rad["podtrhnout"])}
+                    cil_p = pt["slovo"].lower().strip(".,!?")[:5]
+                    w_p = next((x for x in veta_slova[vid] if x["w"].lower().strip(".,!?")[:5] == cil_p), None)
+                    cas_p = float(pt["cas"]) if pt.get("cas") is not None else (w_p["start"] if w_p else osa["hook"]["od"] + 0.6)
+                    osa["hook"]["podtrhnout"] = dict(pt, od=round(max(0.0, cas_p - osa["hook"]["od"]), 2))
             elif prvek == "mini" and ("/" in obsah or (len(obsah) > 2 and obsah.startswith("*") and obsah.endswith("*"))):
                 # i jeden řádek mezi hvězdičkami (*MÁLO ČASU*) je velký nadpis nad hlavou, hvězdičky se nekreslí
                 # řádky oddělené lomítkem; řádek mezi hvězdičkami je velký, ostatní malé (Marcela 20. 10.)
@@ -989,6 +1007,26 @@ def krok_vzhled(a):
                 if rad.get("preskrtnout_cas") is not None:
                     m["preskrtnout_od"] = round(float(rad["preskrtnout_cas"]) - m["od"], 2)
             for pv in osa["prvky"][n_prv0:]:
+                # 14. 12. 2026: "od_slovo" = prvek naskočí 0,1 s před tímto slovem věty (místo začátku věty),
+                # "trvani_s" = jak dlouho zůstane (jako ve vzoru: karusely za osobou jen na slovo „karusely“)
+                if rad.get("od_slovo"):
+                    cil_s = str(rad["od_slovo"]).lower()[:4]
+                    w_s = next((x for x in osa["slova"] if x["start"] >= od_v - 0.05 and
+                                x["w"].lower().strip(".,!?„“")[:4] == cil_s), None)
+                    if w_s:
+                        trv_s = float(pv["do"]) - float(pv["od"])
+                        pv["od"] = round(max(0.1, w_s["start"] - 0.1), 2)
+                        pv["do"] = round(min(osa["delka"], pv["od"] + trv_s), 2)
+                    else:
+                        k.info("Slovo „%s“ u věty %s nenalezeno, prvek zůstává od začátku věty." % (rad["od_slovo"], vid))
+                if rad.get("trvani_s"):
+                    pv["do"] = round(min(osa["delka"], float(pv["od"]) + float(rad["trvani_s"])), 2)
+                if rad.get("efekt_prvku"):
+                    # nástup prvku z plánu, třeba vložka "shora": přiletí shora a vyjede nahoru, se svistem (14. 12. 2026)
+                    pv["efekt"] = rad["efekt_prvku"]
+                    if rad["efekt_prvku"] == "shora":
+                        osa.setdefault("zvuky", []).append({"typ": "whoosh", "cas": round(float(pv["od"]), 2), "db": -15})
+                        osa["zvuky"].append({"typ": "whoosh", "cas": round(float(pv["do"]) - 0.35, 2), "db": -17})
                 if rad.get("oblast"):
                     pv["oblast"] = [int(v) for v in rad["oblast"]]      # kam prvek patří, třeba pás nad hlavou
                     pv["pevna_oblast"] = bool(rad.get("pevna_oblast"))
@@ -1127,6 +1165,8 @@ def krok_vzhled(a):
         filmovy = bool((plan or {}).get("zoom_filmovy"))
         if filmovy:
             # plynulé jízdy kamery jako ve filmu (Marcela 12. 12. 2026), přiblížení zůstává i pod nadpisy
+            if (plan or {}).get("uvod_zoom"):
+                osa["uvod_zoom"] = list(plan["uvod_zoom"])      # úvod z detailu (14. 12. 2026)
             zoom.plan_filmovy(osa, rozmery, vzorky)
         elif zivy:
             zoom.plan_zoomu(osa, rozmery, vzorky, urovne=zoom.UROVNE_ZIVE, max_cast=zoom.MAX_CAST_ZIVE,
@@ -1151,6 +1191,8 @@ def krok_vzhled(a):
         # vzhled se souvislým pomalým přiblížením přes celý reel (jedno_slovo)
         zoom.plan_najezd(osa, *titulky.STYLY[styl]["najezd"])
         k.info("Pomalé přiblížení přes celý reel: %.2f → %.2f." % tuple(titulky.STYLY[styl]["najezd"]))
+    if (plan or {}).get("uvod_rozostreni"):
+        osa["uvod_rozostreni"] = dict(plan["uvod_rozostreni"])     # rozostřený začátek, nadpis ostrý (14. 12. 2026)
     obl = poloha.obliceje_ve_vystupu(osa, vzorky)
     styl_pouzity = umisteni.titulky_mimo_oblicej(osa, styl, obl)
     if osa.get("titulky_uprava"):
@@ -1259,6 +1301,21 @@ def krok_vzhled(a):
     vysl, chyby = kontrola_reelu.kontrola_reelu(mp4, osa, prac, s_prepisem=False)
     for nazev, ok, detail in vysl:
         k.info("%s %s: %s" % ("ZELENÁ" if ok else "ČERVENÁ", nazev, detail))
+    # zrychlená verze vedle (Marcela 14. 12. 2026: „trošičku rychlejší, ale rozumět každé slovo“), plán "rychlost": 1.1;
+    # srozumitelnost se změří přepisem obou verzí (stejná kontrola slov jako u náhledu)
+    rychlost = float((plan or {}).get("rychlost") or 1.0)
+    if abs(rychlost - 1.0) > 0.005:
+        rychle = s["vystup"] / ("reel-%d-rychleji.mp4" % n)
+        rychlost = render.zrychli(mp4, rychle, rychlost)
+        osa_r = dict(osa, slova=[dict(w, start=w["start"] / rychlost, end=w["end"] / rychlost) for w in osa["slova"]],
+                     useky=[dict(u, vystup_od=float(u.get("vystup_od", 0.0)) / rychlost) for u in osa["useky"]])
+        opr = projekt.seznam_oprav(r)
+        for nazev_v, soubor_v, osa_v in (("původní", mp4, osa), ("rychlejší ×%.2f" % rychlost, rychle, osa_r)):
+            v_s, _ = kontrola_reelu.kontrola_slov(soubor_v, osa_v, prac, seznam_oprav=opr)
+            for nazev, ok, detail in v_s:
+                k.info("%s %s (%s): %s" % ("ZELENÁ" if ok else "ČERVENÁ", nazev, nazev_v, detail))
+            vysl = vysl + [(x[0] + " (" + nazev_v + ")", x[1], x[2]) for x in v_s]
+        k.info("Rychlejší verze: %s (%.1f s místo %.1f s)." % (rychle, osa["delka"] / rychlost, osa["delka"]))
     cervene = [v for v in vysl if not v[1]]
     projekt.uloz_json(prac / "mereni.json", {"render": m, "kontrola": vysl, "text_problemy": problemy, "text_kontrol": kontrol,
                                               "varovani": varovani, "trvani_s": round(time.time() - t, 1)})
@@ -1623,13 +1680,33 @@ def krok_broll(a):
     s = projekt.slozky(r)
     k = Krok("B-roll", s["pracovni"])
     seznam = projekt.klipy_seznam(r)
+    if not seznam and reel.najdi_videa(s["podklady"]):
+        # b-roll: kontrolu videa udělá studio samo a video bez zvuku pustí (jeden příkaz místo dvou, 22. 12. 2026)
+        krok_kontrola_videa(argparse.Namespace(reel=str(r), broll=True))
+        seznam = projekt.klipy_seznam(r)
     if not seznam:
-        k.cervena("chybí zkontrolované video.", "nejdřív spusť kopie a kontrola-videa.")
+        k.cervena("chybí zkontrolované video.", "nahraj video do PODKLADY-SEM (STUDIO kopie), pak znovu broll.")
         return k.kod()
     kl = seznam[max(0, min(len(seznam) - 1, (a.klip or 1) - 1))]
     delka_klipu = float(kl["delka_s"])
-    od = max(0.0, float(a.od or 0.0))
-    delka = min(float(a.delka or 10.0), delka_klipu - od) if not a.cele else delka_klipu - od
+    rc, info_r = None, []
+    if a.recept:
+        # recept = uložený tvar schváleného reelu (Marcela 22. 12. 2026): délka, úsek, vrstvy nadpisu, PS, písma
+        from . import recepty
+        rc = recepty.nacti(s["reely"], a.recept)
+        if not rc:
+            k.cervena("recept „%s“ neznám." % a.recept, "vyber z: %s (STUDIO recept --seznam)."
+                      % (", ".join(x.get("nazev", "") for x in recepty.seznam(s["reely"])) or "žádný recept zatím není"))
+            return k.kod()
+    delka_cil = float(a.delka or (rc or {}).get("delka") or 10.0)
+    if a.od is None and (rc or a.auto_usek) and not a.cele:
+        # úsek vybere studio samo: bez střihu, bez natahování ruky k telefonu, pohyb jako v předloze (Marcela 21. 12. 2026)
+        from . import recepty
+        od, popis_useku = recepty.vyber_usek(kl["pouzit"], min(delka_cil, delka_klipu), (rc or {}).get("pohyb", "klidny"))
+        info_r.append("Úsek: " + popis_useku)
+    else:
+        od = max(0.0, float(a.od or 0.0))
+    delka = min(delka_cil, delka_klipu - od) if not a.cele else delka_klipu - od
     if delka < 1.0:
         k.cervena("úsek je kratší než 1 s (klip má %.1f s).", "zadej --od a --delka uvnitř klipu." % delka_klipu)
         return k.kod()
@@ -1647,6 +1724,42 @@ def krok_broll(a):
     titulky.pouzij_upravy(projekt.vzhled_upravy(r))
     titulky.pouzij_upravy((projekt.nacti_json(s["pracovni"] / "vzhled.json", {}) or {}).get("upravy"))   # úpravy jen pro tento reel
     nadpisy = [n for n in (a.nadpis or []) if n and n.strip()]
+    if not a.slovy:
+        # číslo místo slova („pět“ → „5“), na čísla lidi reagují víc (Marcela 21. 12. 2026); --slovy to vypne
+        from . import recepty
+        nadpisy = [recepty.cislovky(n) for n in nadpisy]
+    styly_r = {}
+    if rc:
+        from . import efekty as _ef, recepty
+        texty_r = recepty.texty_z_zadani(rc, nadpisy[0] if nadpisy else "", a.ps)
+        barva_txt = None
+        if a.barva == "z-videa":
+            barva_txt, popis_barvy = recepty.barva_z_videa(kl["pouzit"], od, od + delka)
+            info_r.append("Barva: " + popis_barvy)
+        elif a.barva:
+            barva_txt = recepty._barva(a.barva)
+        bloky_r, styly_r, upoz_r = recepty.nadpis_podle_receptu(rc, texty_r, delka, barva_txt, cisla=not a.slovy)
+        if upoz_r:
+            k.cervena("; ".join(upoz_r) + ".", "zadej texty takhle: --nadpis \"%s\"%s." % (
+                " / ".join(t.get("priklad", t["role"]) for t in rc.get("texty", []) if t["role"] != "ps"),
+                " --ps \"%s\"" % next((t.get("priklad", "") for t in rc.get("texty", []) if t["role"] == "ps"), "")
+                if any(t["role"] == "ps" for t in rc.get("texty", [])) else ""))
+            return k.kod()
+        titulky.STYLY[styl].update(styly_r)
+        for m in bloky_r:
+            st_r = styly_r[m["styl"]]
+            svetle = 0.2126 * st_r["barva"][0] + 0.7152 * st_r["barva"][1] + 0.0722 * st_r["barva"][2] >= 150
+            if st_r.get("podklad") or st_r.get("stin") or not svetle:
+                continue
+            # bílé písmo na světlém pozadí (bílé tričko, Marcela 21. 12. 2026) splývá: jemný stín; velké písmo jen při
+            # opravdu světlém pozadí, tam stín působí špinavě
+            jas = recepty.jas_v_obdelniku(kl["pouzit"], od, od + delka, _ef.obdelnik(m, st_r))
+            if jas is not None and (jas > 150 if m["velikost"] < 120 else jas > 195):
+                st_r.update({"stin": 10, "stin_sila": 0.65, "stin_posun": 4})
+                info_r.append("Čitelnost: pod „%s“ je světlé pozadí (jas %d), přidán jemný stín."
+                              % (m["text"].split("\n")[0][:30], jas))
+        osa["mini"] += bloky_r
+        nadpisy = []
     if nadpisy:
         # víc nadpisů za sebou (Marcela 22. 10.: tři hooky, každý statický, poslední do konce); časy --nadpis-casy
         # „0 | 3.2 | 5.8“, jinak podle počtu slov (0,35 s na slovo + 0,9 s, nejméně 2,2 s)
@@ -1713,12 +1826,14 @@ def krok_broll(a):
     data = _poloha_klipu(klip, klip["slozka"])
     obl = poloha.obliceje_ve_vystupu(osa, [poloha.pevne(data["vzorky"])])
     varovani = umisteni.umisti(osa, styl, obl)
-    if len(osa["mini"]) > 1:
+    if len(osa["mini"]) > 1 and not rc:
         # víc nadpisů za sebou: stejná velikost písma pro všechny (nejmenší, která se vešla)
         nejmensi = min(int(m["velikost"]) for m in osa["mini"])
         for m in osa["mini"]:
             m["velikost"] = m["velikost_zadana"] = nejmensi
     for m in osa["mini"]:
+        if m.get("recept"):
+            continue                    # poloha a velikost podle receptu
         if a.y is not None:
             m["y"] = int(a.y)
         elif not obl:
@@ -1748,9 +1863,72 @@ def krok_broll(a):
         k.cervena("render selhal: %s" % e, "pošli mi soubor PRACOVNI/reel-%d/ffmpeg-chyby.log." % n)
         return k.kod()
     projekt.uloz_json(prac / "mereni.json", {"render": m, "osa": "casova-osa-broll.json", "od": od, "delka": delka, "varovani": varovani})
+    # zadání tohohle b-rollu: z něj krok recept --uloz udělá recept pro další reely
+    projekt.uloz_json(s["pracovni"] / "broll-zadani.json", {
+        "reel": n, "recept": (rc or {}).get("slug"), "od": od, "delka": delka, "pohyb": (rc or {}).get("pohyb", "klidny"),
+        "vzhled": styl, "bloky": [x for x in osa["mini"] if x.get("recept")],
+        "styly": {kk: {k2: (list(v2) if isinstance(v2, tuple) else v2) for k2, v2 in vv.items()} for kk, vv in styly_r.items()}})
+    if rc or a.obal:
+        # návrh obalu z videa (Marcela 21. 12. 2026): obličej zepředu, otevřené oči, ostrý snímek
+        from . import recepty
+        try:
+            _, popis_obalu = recepty.navrhni_obal(mp4, s["vystup"], "reel-%d" % n)
+            info_r.append("Obal: " + popis_obalu)
+        except Exception as e:  # noqa: BLE001 (obal je jen návrh, reel je hotový)
+            info_r.append("Obal se nepodařilo navrhnout (%s), vyber ho při sdílení." % e)
+    for x in info_r:
+        k.info(x)
+    if rc:
+        k.zelena("b-roll reel %d podle receptu „%s“: úsek %.1f až %.1f s klipu (%.1f s), %s. Soubor: %s"
+                 % (n, rc.get("nazev"), od, od + delka, delka,
+                    " | ".join(x["text"].replace("\n", " ") for x in osa["mini"]), mp4),
+                 "podívej se na snímky; hudbu přidej v Instagramu: %s." % ((rc.get("hudba") or {}).get("nazev") or "podle sebe"))
+        return k.kod()
     k.zelena("b-roll reel %d: úsek %.1f až %.1f s klipu (%.1f s), nadpis %s, štítky %s, vzhled %s, zvuk %s. Soubor: %s"
              % (n, od, od + delka, delka, "ano" if osa["mini"] else "ne", ", ".join(x["typ"] + " " + " / ".join(x.get("texty") or x.get("popisky") or []) for x in osa["prvky"]) or "ne",
                 styl, osa["zvuk"], mp4), "podívej se na snímky a řekni, jiný úsek nebo jiný text.")
+    return k.kod()
+
+
+def krok_recept(a):
+    """Recepty (Marcela 22. 12. 2026): každý schválený reel podle předlohy se uloží jako recept, aby další reel stejného
+    tvaru byl hotový jedním příkazem. Recepty dodané se studiem jsou v balicek/recepty, vlastní v Reely/RECEPTY."""
+    from . import recepty
+    r = _reel(a.reel) if a.reel else None
+    reely = Path(a.reely).expanduser() if a.reely else (r.parent if r else None)
+    k = Krok("Recept", projekt.slozky(r)["pracovni"] if r else None)
+    if a.uloz:
+        if not r or not a.nazev:
+            k.cervena("chybí složka reelu nebo název.", "STUDIO recept --uloz --reel \"<složka>\" --nazev \"<název receptu>\".")
+            return k.kod()
+        z = projekt.nacti_json(projekt.slozky(r)["pracovni"] / "broll-zadani.json")
+        if not z or not z.get("bloky"):
+            k.cervena("reel nemá b-roll s nadpisem podle receptu.", "nejdřív STUDIO broll --reel ... --recept ..., pak ulož.")
+            return k.kod()
+        puv = recepty.nacti(reely, z["recept"]) if z.get("recept") else None
+        styly = {kk: {k2: (tuple(v2) if isinstance(v2, list) else v2) for k2, v2 in vv.items()} for kk, vv in z["styly"].items()}
+        novy = recepty.zadani_pro_recept(puv, z["bloky"], styly, z["delka"], z.get("pohyb", "klidny"), a.nazev)
+        if a.natoceni:
+            novy["natoceni"] = a.natoceni
+        if a.hudba:
+            novy["hudba"] = {"nazev": a.hudba, "poznamka": "přidej v Instagramu při sdílení"}
+        cesta = recepty.uloz(reely, novy)
+        n_vrstev = len(novy["bloky"])
+        k.zelena("recept „%s“ uložen (%d %s nadpisu, %.1f s). Soubor: %s" % (a.nazev, n_vrstev, "vrstva" if n_vrstev == 1 else ("vrstvy" if n_vrstev < 5 else "vrstev"), novy["delka"], cesta),
+                 "další reel stejného tvaru: STUDIO broll --reel \"<složka>\" --recept %s --nadpis \"…\"." % novy["slug"])
+        return k.kod()
+    if a.popis:
+        rc = recepty.nacti(reely, a.popis)
+        if not rc:
+            k.cervena("recept „%s“ neznám." % a.popis, "seznam: STUDIO recept --seznam.")
+            return k.kod()
+        k.info(recepty.popis(rc))
+        k.zelena("návod k receptu „%s“." % rc.get("nazev"), "natoč video podle návodu a spusť příkaz z návodu.")
+        return k.kod()
+    vse = recepty.seznam(reely)
+    for rc in vse:
+        k.info("- %s (%s): %s" % (rc.get("nazev"), rc.get("slug"), rc.get("popis", "")))
+    k.zelena("receptů: %d." % len(vse), "návod k jednomu: STUDIO recept --popis <zkratka>.")
     return k.kod()
 
 
@@ -2027,6 +2205,7 @@ def main(argv=None):
     c.set_defaults(f=krok_kopie)
     kv = sub.add_parser("kontrola-videa", help="formát, otočení, snímkování, HDR, zvuk")
     kv.add_argument("--reel", required=True)
+    kv.add_argument("--broll", action="store_true", help="video bez řeči na b-roll: nevadí, když nemá zvuk")
     kv.set_defaults(f=krok_kontrola_videa)
     pr = sub.add_parser("prepis", help="přepis s časy slov")
     pr.add_argument("--reel", required=True)
@@ -2102,7 +2281,23 @@ def main(argv=None):
     br.add_argument("--zvuk", choices=["puvodni", "ticho"], default="puvodni")
     br.add_argument("--podklady", help="složka s obrázky pro prvky")
     br.add_argument("--preset", default="medium")
+    br.add_argument("--recept", help="recept (uložený tvar schváleného reelu): název nebo zkratka, seznam: STUDIO recept --seznam")
+    br.add_argument("--ps", help="malý text v oválku pod nadpisem (recept s PS): „PS: od mámy, která podniká online“")
+    br.add_argument("--auto-usek", dest="auto_usek", action="store_true", help="úsek vybere studio samo (s receptem vždy, když není --od)")
+    br.add_argument("--barva", help="barva písma nadpisu: kód #RRGGBB, nebo „z-videa“ (barva, která ve videu je a vystoupí)")
+    br.add_argument("--slovy", action="store_true", help="čísla v nadpisu nechat slovy (jinak „pět“ → „5“)")
+    br.add_argument("--obal", action="store_true", help="navrhnout obal i bez receptu (s receptem vždy)")
     br.set_defaults(f=krok_broll)
+    rp = sub.add_parser("recept", help="recepty: seznam, popis, uložení schváleného b-rollu jako receptu")
+    rp.add_argument("--reel", help="složka reelu (pro --uloz povinná)")
+    rp.add_argument("--reely", help="složka Reely (stačí pro --seznam a --popis)")
+    rp.add_argument("--seznam", action="store_true", help="vypsat recepty (dodané se studiem i vlastní)")
+    rp.add_argument("--popis", help="vypsat návod k receptu: co natočit, jaké texty, jaká hudba")
+    rp.add_argument("--uloz", action="store_true", help="uložit poslední b-roll reelu jako recept")
+    rp.add_argument("--nazev", help="název nového receptu (pro --uloz)")
+    rp.add_argument("--natoceni", help="co natočit (pro --uloz), jinak z receptu, podle kterého reel vznikl")
+    rp.add_argument("--hudba", help="název písně z hudební knihovny Instagramu (pro --uloz)")
+    rp.set_defaults(f=krok_recept)
     vo = sub.add_parser("vzor", help="uložit schválený reel jako vzor (šablonu) pro další reely")
     vo.add_argument("--reel", required=True)
     vo.add_argument("--nazev", required=True, help="název vzoru, třeba „Mluvící návod vogue“")

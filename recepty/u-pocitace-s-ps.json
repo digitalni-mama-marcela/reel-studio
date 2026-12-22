@@ -1,0 +1,22 @@
+{
+ "nazev": "U počítače s PS",
+ "slug": "u-pocitace-s-ps",
+ "prezdivky": ["5 veci pred lednem", "u pocitace", "ps"],
+ "typ": "broll",
+ "verze": 1,
+ "kdy": "2026-12-22",
+ "popis": "Klidný záběr u počítače bez řeči (6,4 s), uprostřed úzký tučný nadpis na tři řádky a pod ním PS v bílém oválku.",
+ "delka": 6.43,
+ "pohyb": "klidny",
+ "natoceni": "Sedni si k počítači a piš, dívej se do obrazovky, nemluv. Telefon postav z boku, ať je vidět notebook a ty do pasu. Natoč aspoň 15 sekund, studio vybere 6,4 s bez střihu. Tmavší oblečení je čitelnější než bílé.",
+ "hudba": {"nazev": "trendující písnička z knihovny Instagramu", "poznamka": "přidej ji při sdílení reelu"},
+ "texty": [
+  {"role": "nadpis", "nazev": "Nadpis", "popis": "slib s číslem, jedna věta; studio ji rozdělí na tři řádky.", "priklad": "5 věcí, které můžeš zautomatizovat ještě než bude leden"},
+  {"role": "ps", "nazev": "PS", "popis": "kdo ti radí, krátce.", "priklad": "PS: od mámy, která podniká online"}
+ ],
+ "stred_y": 0.53,
+ "bloky": [
+  {"role": "nadpis", "povinny": true, "pismo": "BricolageGrotesque-wght.ttf", "varianta": "osy:48,700,75", "sirka": 0.78, "max_velikost": 140, "radku": 3, "max_sirka": 0.9, "radek": 1.12, "barva": "#FFFFFF", "stin": true, "stin_rozmaz": 10, "stin_sila": 0.55, "stin_posun": 4, "od": 0},
+  {"role": "ps", "pismo": "BricolageGrotesque-wght.ttf", "varianta": "osy:48,700,75", "pomer": 0.39, "max_radku": 1, "max_sirka": 0.8, "ovalek": true, "barva": "#0A0A0A", "podklad": "#FFFFFF", "mezera": 0.016, "od": 0}
+ ]
+}

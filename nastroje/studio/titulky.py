@@ -342,8 +342,12 @@ def kombinace(vzhled, titulky_z=None):
 
 @lru_cache(maxsize=None)
 def pismo(soubor, velikost, varianta=None):
+    """varianta = jméno řezu („Bold“), nebo osy proměnného písma „osy:48,700,75“ (pořadí os jako v souboru;
+    úzké tučné písmo Bricolage Grotesque pro recept „U počítače s PS“, 22. 12. 2026)."""
     f = ImageFont.truetype(str(PISMA / soubor), velikost)
-    if varianta:
+    if varianta and str(varianta).startswith("osy:"):
+        f.set_variation_by_axes([float(x) for x in str(varianta)[4:].split(",")])
+    elif varianta:
         f.set_variation_by_name(varianta)
     return f
 
@@ -815,6 +819,8 @@ class Kreslic:
         plat = Image.new("RGBA", (SIRKA, VYSKA), (0, 0, 0, 0))
         for p in klic:
             img, (x, y), _ = self._vrstva(p)
+            if x + img.width <= 0 or y + img.height <= 0 or x >= SIRKA or y >= VYSKA:
+                continue      # celá vrstva mimo obraz (vložka „shora“ ještě nad horním okrajem, 14. 12. 2026)
             plat.alpha_composite(img, (max(0, x), max(0, y)), (max(0, -x), max(0, -y)))
         if len(self._snimky) > 120:
             self._snimky.clear()

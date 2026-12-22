@@ -25,11 +25,26 @@ def _ffmpeg(args, stderr_do=None):
                           stderr=stderr_do, capture_output=stderr_do is None)
 
 
+def ma_zvuk(cesta):
+    """Má video zvukovou stopu? (b-roll z telefonu bez mikrofonu ji nemá, 22. 12. 2026)"""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0",
+                        str(cesta)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return bool(p.stdout.strip())
+
+
 def zvuk_stridany(osa, wav):
-    """Střih zvuku podle úseků. Každý úsek má krátké prolnutí na obou koncích, střihy jsou v tichu."""
+    """Střih zvuku podle úseků. Každý úsek má krátké prolnutí na obou koncích, střihy jsou v tichu.
+    Klip bez zvukové stopy dá ticho stejné délky."""
     vstupy, filtr, popisky = [], [], []
+    se_zvukem = {}
     for i, u in enumerate(osa["useky"]):
-        vstupy += ["-ss", "%.4f" % u["od"], "-t", "%.4f" % u["delka"], "-i", osa["klipy"][u["klip"]]]
+        klip = osa["klipy"][u["klip"]]
+        if klip not in se_zvukem:
+            se_zvukem[klip] = ma_zvuk(klip)
+        if se_zvukem[klip]:
+            vstupy += ["-ss", "%.4f" % u["od"], "-t", "%.4f" % u["delka"], "-i", klip]
+        else:
+            vstupy += ["-f", "lavfi", "-t", "%.4f" % u["delka"], "-i", "anullsrc=r=48000:cl=stereo"]
         d = u["delka"]
         filtr.append("[%d:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:%.4f,asetpts=PTS-STARTPTS,"
                      "afade=t=in:d=%.3f,afade=t=out:st=%.4f:d=%.3f[a%d]" % (i, d, PROLNUTI, d - PROLNUTI, PROLNUTI, i))
@@ -175,11 +190,37 @@ def _zvuk_se_zvuky(osa, pracovni):
     return zvuk
 
 
+def _rozostreni(osa, vstup, vystup):
+    """Rozostřený začátek (Marcela 14. 12. 2026, forma ze vzoru): video je na začátku rozmazané, nadpis přes něj ostrý,
+    po `drzet` s se za `trvani` s plynule zaostří. osa["uvod_rozostreni"] = {"sila": 14, "drzet": 0.4, "trvani": 1.2}.
+    Vrátí kus filter_complex z [vstup] do [vystup], nebo None, když se nerozostřuje."""
+    r = osa.get("uvod_rozostreni")
+    if not r:
+        return None
+    sila, drzet, trvani = float(r.get("sila", 14)), float(r.get("drzet", 0.4)), max(0.1, float(r.get("trvani", 1.2)))
+    q = "clip((T-%.3f)/%.3f\\,0\\,1)" % (drzet, trvani)
+    k = "(%s*%s*(3-2*%s))" % (q, q, q)
+    return ("[%s]split[ro_a][ro_b];[ro_b]gblur=sigma=%.1f[ro_c];"
+            "[ro_a][ro_c]blend=all_expr='A*%s+B*(1-%s)':shortest=1[%s]" % (vstup, sila, k, k, vystup))
+
+
+def zrychli(vstup, vystup, nasobek):
+    """Celý hotový reel rychleji (Marcela 14. 12. 2026: „trošičku rychlejší, ale rozumět každé slovo“): obraz i zvuk
+    stejně, výška hlasu zůstává (atempo), 30 snímků/s. Titulky a efekty se zrychlí s ním, takže sedí."""
+    nasobek = max(0.8, min(1.4, float(nasobek)))
+    _ffmpeg(["-i", str(vstup), "-filter_complex", "[0:v]setpts=PTS/%.4f,fps=%d[v];[0:a]atempo=%.4f[a]" % (nasobek, FPS, nasobek),
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(vystup)])
+    return nasobek
+
+
 def _poloz_text_na_zaklad(osa, zaklad, zvuk_nrm, kreslic, vystup, pracovni, preset, mereni_zakladu):
     """Druhý průchod: hotový základ (obraz i zvuk už srovnané) + text z Kreslic (RGBA přes rouru)."""
     cmd = ["ffmpeg", "-y", "-v", "error", "-nostdin", "-i", str(zaklad), "-i", str(zvuk_nrm),
            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "%dx%d" % (SIRKA, VYSKA), "-r", str(FPS), "-i", "-",
-           "-filter_complex", "[0:v][2:v]overlay=0:0:format=auto[o];[o]format=yuv420p[vout]",
+           "-filter_complex", ((_rozostreni(osa, "0:v", "z0") + ";[z0]") if osa.get("uvod_rozostreni") else "[0:v]") +
+           "[2:v]overlay=0:0:format=auto[o];[o]format=yuv420p[vout]",
            "-map", "[vout]", "-map", "1:a", "-c:v", "libx264", "-preset", preset, "-crf", "18", "-pix_fmt", "yuv420p",
            "-r", str(FPS), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
            "-c:a", "aac", "-b:a", "192k", "-t", "%.4f" % osa["delka"], "-movflags", "+faststart", str(vystup)]
@@ -243,7 +284,10 @@ def _render(osa, styl_nazev, vystup, pracovni, log=None, bez_textu=False, preset
         filtr.append("[base]format=yuv420p[vout]")
         vstup_textu = []
     else:
-        filtr.append("[base][%d:v]overlay=0:0:format=auto[o];[o]format=yuv420p[vout]" % (n + 1))
+        if osa.get("uvod_rozostreni"):
+            filtr.append(_rozostreni(osa, "base", "base_r"))
+        filtr.append("[%s][%d:v]overlay=0:0:format=auto[o];[o]format=yuv420p[vout]" % (
+            "base_r" if osa.get("uvod_rozostreni") else "base", n + 1))
         vstup_textu = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", "%dx%d" % (SIRKA, VYSKA), "-r", str(FPS), "-i", "-"]
     zvuk_render = zvuk_nrm if (bez_textu or jen_zaklad) else _zvuk_se_zvuky(osa, pracovni)
     cmd = (["ffmpeg", "-y", "-v", "error", "-nostdin"] + vstupy + ["-i", str(zvuk_render)] + vstup_textu +

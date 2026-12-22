@@ -224,6 +224,27 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then PY="$DATA/venv/Scripts/python.exe"; else PY="$DATA/venv/bin/python"; fi
           "$PY" "$GITHUB_WORKSPACE/.github/zkouska/karusel.py" "$R" vysledky/karusel $STUDIO
 
+      # Reel podle receptu (22. 12. 2026): video bez zvuku, oba dodané recepty, barva z videa, obal, uložení receptu.
+      - name: 11 Reel podle receptu (video bez zvuku)
+        run: |
+          FF=$($STUDIO kde | grep '^ffmpeg:' | cut -d' ' -f2- | tr -d '\r')
+          "$FF" -y -v error -f lavfi -i "testsrc2=size=1080x1920:rate=30" -t 20 -an -c:v libx264 -pix_fmt yuv420p "$RUNNER_TEMP/B-roll bez zvuku č.mp4"
+          $STUDIO zaloz --reely "$REELY" --nazev "Recept ž" | tee zaloz-recept.txt
+          R=$(tail -1 zaloz-recept.txt | tr -d '\r')
+          $STUDIO kopie --reel "$R" "$RUNNER_TEMP/B-roll bez zvuku č.mp4"
+          $STUDIO recept --seznam | tee recept-seznam.txt
+          grep -q "velky-nadpis-pres-broll" recept-seznam.txt
+          grep -q "u-pocitace-s-ps" recept-seznam.txt
+          $STUDIO recept --popis "je mi 36" | tee recept-popis.txt
+          $STUDIO broll --reel "$R" --recept velky-nadpis-pres-broll --barva z-videa --nadpis "Je mi 36 / Tady je pět věcí, které jsem přestala dělat / (A možná taky)" | tee recept-1.txt
+          ls "$R/VYSTUP/reel-1.mp4" "$R/VYSTUP/reel-1-obal.jpg"
+          grep -q '"recept": "velky-nadpis-pres-broll"' "$R/PRACOVNI/broll-zadani.json"
+          $STUDIO broll --reel "$R" --recept u-pocitace-s-ps --nadpis "5 věcí, které můžeš zautomatizovat ještě než bude leden" --ps "PS: od mámy, která podniká online" | tee recept-2.txt
+          ls "$R/VYSTUP/reel-2.mp4"
+          $STUDIO recept --reel "$R" --uloz --nazev "Můj recept" --natoceni "u okna" --hudba "písnička" | tee recept-uloz.txt
+          $STUDIO recept --reely "$REELY" --seznam | grep -q "Můj recept"
+          mkdir -p vysledky/recept && cp "$R"/VYSTUP/* vysledky/recept/ && cp recept-*.txt vysledky/recept/
+
       - name: Ulozit vysledky
         if: always()
         uses: actions/upload-artifact@v4

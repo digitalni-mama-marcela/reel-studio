@@ -116,6 +116,10 @@ def plan_filmovy(osa, rozmery, vzorky_klipu, unos=0.07, nahoru=0.5, dolu=0.7, ma
     drží do konce skoku a za `dolu` s se vrátí. Násobek pod 1 = oddálení (nejvýš na celý záběr). Ořez je kotvený na
     obličej (fx, fy z poloha.py), takže obličej při jízdě zůstane na místě."""
     skoky = sorted(osa.get("skoky_zoom") or [], key=lambda s: s["od"])
+    # úvod z detailu (Marcela 14. 12. 2026, forma ze vzoru): reel začne přiblížený na `nasobek` a za `trvani` s
+    # plynule dojede na běžný záběr; osa["uvod_zoom"] = [nasobek, trvani]
+    uvod = osa.get("uvod_zoom")
+    u_n, u_s = (min(1.8, max(1.0, float(uvod[0]))), max(0.2, float(uvod[1]))) if uvod else (1.0, 0.0)
 
     def zaklad(t, ui):
         u = osa["useky"][ui]
@@ -136,9 +140,13 @@ def plan_filmovy(osa, rozmery, vzorky_klipu, unos=0.07, nahoru=0.5, dolu=0.7, ma
             elif b0 <= t < b1:
                 q = (t - b0) / dolu
                 z = cil + (z - cil) * (q * q * (3 - 2 * q))
+        if u_s and t < u_s:
+            q = t / u_s
+            z = u_n + (z - u_n) * (q * q * (3 - 2 * q))
         return z
 
-    hrany = sorted({round(x * FPS) for sk in skoky for x in (sk["od"] - 0.1, sk["od"] - 0.1 + nahoru, sk["do"], sk["do"] + dolu)})
+    hrany = sorted({round(x * FPS) for sk in skoky for x in (sk["od"] - 0.1, sk["od"] - 0.1 + nahoru, sk["do"], sk["do"] + dolu)} |
+                   ({round(u_s * FPS)} if u_s else set()))
     casti = []
     for ui, u in enumerate(osa["useky"]):
         f0, f1 = round(u["vystup_od"] * FPS), round((u["vystup_od"] + u["delka"]) * FPS)
@@ -151,7 +159,8 @@ def plan_filmovy(osa, rozmery, vzorky_klipu, unos=0.07, nahoru=0.5, dolu=0.7, ma
                 continue
             t0, t1 = fa / FPS, fb / FPS
             za, zb = z_v(t0 + 1e-4, ui), z_v(t1 - 1e-4, ui)
-            jizda = any(sk["od"] - 0.1 - 1e-3 <= t0 < sk["od"] - 0.1 + nahoru or sk["do"] - 1e-3 <= t0 < sk["do"] + dolu for sk in skoky)
+            jizda = any(sk["od"] - 0.1 - 1e-3 <= t0 < sk["od"] - 0.1 + nahoru or sk["do"] - 1e-3 <= t0 < sk["do"] + dolu for sk in skoky) or \
+                bool(u_s and t0 < u_s - 1e-3)
             z = max(za, zb)
             casti.append({"usek": ui, "klip": u["klip"], "od": round(u["od"] + (t0 - u["vystup_od"]), 4), "delka": round(t1 - t0, 4),
                           "vystup_od": round(t0, 4), "zoom": round(z, 4), "zoom_od": round(za, 5), "zoom_do": round(zb, 5),

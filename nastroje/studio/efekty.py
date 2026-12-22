@@ -18,6 +18,7 @@ RADEK_S = 0.30       # za jak dlouho naskočí jeden řádek
 PISMENO_S = 0.045    # psaní po písmenech (řádek s radky_styl[i]["psani"]), jako na klávesnici
 SKRT_S = 0.28        # červené přeškrtnutí řádku (spec["preskrtnout_od"])
 BARVA_SKRTU = (229, 56, 59)
+PODTRH_S = 0.35     # červené podtržení slova (spec["podtrhnout"]), tah zleva doprava
 
 
 def _ease_out_cubic(p):
@@ -134,6 +135,8 @@ def delka_vstupu(spec):
             konec = max(konec, max(r["slova_od"]) + RADEK_S)
     if spec.get("zvyraznit"):
         konec = max(konec, spec.get("marker_od", 0.0) + spec.get("marker_delka", 0.45))
+    if spec.get("podtrhnout"):
+        konec = max(konec, float(spec["podtrhnout"].get("od", 0.0)) + PODTRH_S)
     return konec
 
 
@@ -174,6 +177,7 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
     td = ImageDraw.Draw(text_img)
     y_radku = pad + py
     pozice = []
+    pozice_podtrzeni = None
     for i, r in enumerate(rr):
         r = _cislo_v_case(r, spec, t_rel)
         font = fonty[i]
@@ -231,6 +235,8 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
                 # řádek může mít vlastní barvu (radky_styl[i]["barva"], kurzíva žlutě ve vzhledu jedno_slovo)
                 barva = (rs_bloku[i].get("barva") if i < len(rs_bloku) else None) or styl["barva"]
             td.text((cx, y), c, font=font, fill=tuple(barva) + (a,))
+            if spec.get("podtrhnout") and c.lower().strip(".,!?") == str(spec["podtrhnout"].get("slovo", "")).lower():
+                pozice_podtrzeni = (cx, y, cw, font, a)
             cx += cw + mezera_sirka
         if spec.get("emoji") and i == len(rr) - 1:
             e = _emoji_obrazek(spec["emoji"], velikost * 1.15 if velikost else spec["velikost"] * 1.15)
@@ -247,6 +253,28 @@ def _kresli_blok(spec, styl, t_rel, velikost=None):
             ys = y + (bb[1] + bb[3]) / 2 + 2
             tl = max(6, int((bb[3] - bb[1]) * 0.16))
             td.line((x - 12, ys + 3, x - 12 + (sw + 24) * ps, ys - 3), fill=BARVA_SKRTU + (a,), width=tl)
+    if spec.get("podtrhnout") and pozice_podtrzeni:
+        # červené podtržení slova jako tah fixou (Marcela 14. 12. 2026: „nebezpečnější“ v nadpisu): jede zleva
+        # doprava, mírně prohnuté, kulaté konce; spec["podtrhnout"] = {"slovo", "od" (s od začátku bloku), "barva"}
+        pt = spec["podtrhnout"]
+        q = _ease_out_cubic(_clamp((t_rel - float(pt.get("od", 0.0))) / PODTRH_S))
+        if q > 0:
+            x, y, sw, font, a = pozice_podtrzeni
+            bb = font.getbbox("Hg")
+            vyska_p = bb[3] - bb[1]
+            tl = max(6, int(vyska_p * float(pt.get("sila", 0.16))))
+            # pod nožičkami písmen (p, j, g), ne přes ně (OVĚŘENO na snímku 14. 12. 2026)
+            y0 = y + font.getbbox("pgj")[3] + tl * 0.5
+            x0, x1 = x - tl * 0.6, x + sw + tl * 0.6
+            n = 24
+            body = []
+            for j in range(n + 1):
+                u = j / n * q
+                body.append((x0 + (x1 - x0) * u, y0 + tl * 0.55 * (1 - (2 * u - 1) ** 2) - tl * 0.35 * u))
+            barva_p = tuple(pt.get("barva") or BARVA_SKRTU) + (a,)
+            td.line(body, fill=barva_p, width=tl, joint="curve")
+            for bx, by in (body[0], body[-1]):
+                td.ellipse((bx - tl / 2, by - tl / 2, bx + tl / 2, by + tl / 2), fill=barva_p)
     if styl.get("stin"):
         # měkký stín pod textem (bez podkladu), ať je bílé písmo čitelné na světlé stěně
         stin = Image.new("RGBA", img.size, barva_stinu(styl.get("barva"), styl) + (0,))

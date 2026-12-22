@@ -912,6 +912,15 @@ def _datum_cesky():
     return "%d. %s %d" % (d.day, MESICE_2[d.month - 1], d.year)
 
 
+def bento_media(W, H, horni):
+    """Bento se snímkem, fotkou nebo videem: nad textem dvě dlaždice, vlevo úzká s číslem slidu (asi čtvrtina),
+    vpravo široká pro telefon s videem nebo fotku (Marcela 5. 12. 2026). Vrátí (levá, pravá) v px plátna (×N)."""
+    M, G = 56 * N, 20 * N
+    spodek = horni - 52 * N - G
+    lev = (M, M, M + round((W - 2 * M - G) * 0.30), spodek)
+    return lev, (lev[2] + G, M, W - M, spodek)
+
+
 def _pred_textem(platno, V, B, slide, cislo, celkem, s, W, H, horni, vys, karta, ma_media):
     d = ImageDraw.Draw(platno)
     mono = _f((SPACEMONO, None), 22 * N)
@@ -1013,7 +1022,9 @@ def _pred_textem(platno, V, B, slide, cislo, celkem, s, W, H, horni, vys, karta,
         d.text(((x0 + x1) / 2, y0 + 140 * N), _datum_cesky(), font=fd, fill=kk._mix(B["text"], bila, 0.55), anchor="ms")
     if V.get("panel") == "dlazdice":
         M, G = 56 * N, 20 * N
-        bila = kk._mix(B["pozadi"], (255, 255, 255), 0.6) if B["zem"] != "tmava" else kk._mix(B["pozadi"], (255, 255, 255), 0.08)
+        bila = kk._mix(B["pozadi"], (255, 255, 255), 0.6)
+        if B["zem"] == "tmava" or kk.kontrast(B["text"], bila) < 4.5:   # tmavé pozadí se světlým textem: tmavá dlaždice
+            bila = kk._mix(B["pozadi"], (255, 255, 255), 0.08)
         hero = (M, horni - 52 * N, W - M, min(H - M, horni + vys + 52 * N))
         d.rounded_rectangle(hero, radius=40 * N, fill=bila)
         volno = hero[1] - G - M
@@ -1035,7 +1046,13 @@ def _pred_textem(platno, V, B, slide, cislo, celkem, s, W, H, horni, vys, karta,
                 _pismena(d, (prav[0] + 36 * N, prav[1] + 64 * N), stit[:18], fm, B["pozadi"], 0.08)
             d.text((prav[2] - 40 * N, prav[3] - 40 * N), "→", font=_f((INTER, "Bold"), 90 * N), fill=B["pozadi"], anchor="rs")
         elif ma_media and volno > 120 * N:
-            d.rounded_rectangle((M, M, W - M, hero[1] - G), radius=40 * N, fill=bila)
+            lev, prav = bento_media(W, H, horni)
+            akc = kk._mix(B["pozadi"], B["zvyrazneni"], 0.55)
+            d.rounded_rectangle(lev, radius=40 * N, fill=akc)
+            d.rounded_rectangle(prav, radius=40 * N, fill=B["text"])
+            tc = B["text"] if kk.kontrast(B["text"], akc) >= kk.kontrast(B["pozadi"], akc) else B["pozadi"]
+            fc = _f((ARCHIVO, None), int(min((lev[2] - lev[0] - 60 * N) / 1.25, (lev[3] - lev[1]) * 0.62)))
+            d.text((lev[0] + 30 * N, lev[3] - 36 * N), "%02d" % cislo, font=fc, fill=tc, anchor="ls")
     if V.get("linka_nad"):
         barva = B["zvyrazneni"] if V.get("linka_barva") and kk.kontrast(B["zvyrazneni"], B["pozadi"]) >= 2 else B["text"]
         d.line((V.get("bok", BOK) * N, horni - 34 * N, V.get("bok", BOK) * N + (220 if V.get("linka_barva") else 140) * N,
@@ -1076,7 +1093,8 @@ def nakresli_slide(slide, s, V, cislo, celkem, reel=None, klicove_slovo=None, ok
     foto = kk._najdi_fotku(reel, slide.get("foto")) if reel else None
     obr = najdi_obrazek(reel, slide.get("obrazek_soubor")) if reel and not foto else None
     ma_media = bool(foto) or bool(obr) or bool(okno_videa)
-    misto_navic = round((vyska - NAHORE - DOLE) * N * 0.45) if ma_media else 0
+    bento = V.get("panel") == "dlazdice" and (bool(foto) or bool(okno_videa))
+    misto_navic = round((vyska - NAHORE - DOLE) * N * (0.55 if bento else 0.45)) if ma_media else 0
     K, b, vys, upo = rozvrhni(slide, s, V, B, sirka, vyska, cislo, klicove_slovo, misto_navic, seed)
     W, H = sirka * N, vyska * N
     poloha = "dole" if ma_media else V.get("poloha", "stred")
@@ -1106,7 +1124,25 @@ def nakresli_slide(slide, s, V, cislo, celkem, reel=None, klicove_slovo=None, ok
     info = {}
     foto_v_okne = False
     _pred_textem(platno, V, B, slide, cislo, celkem, s, W, H, horni, vys, karta, ma_media)
-    if foto:
+    if bento:
+        _, prav = bento_media(W, H, horni)
+        x, y = prav[0] // N, prav[1] // N
+        w, h = (prav[2] - prav[0]) // N, (prav[3] - prav[1]) // N
+    if bento and foto:
+        try:
+            from . import karusel_obrazky as ko
+            um = ko.umisti(str(foto), w, h, (h, h))
+            kk.vloz_okno(platno, ko.vyrizni(str(foto), um, w, h).convert("RGB"), (x, y, w, h), polomer=40)
+            upo += [u for u in dict.fromkeys(um.get("upozorneni") or []) if "obličej" not in u]
+        except ImportError:
+            kk.vloz_okno(platno, ImageOps.fit(ImageOps.exif_transpose(Image.open(foto)).convert("RGB"), (w, h),
+                                              Image.LANCZOS, centering=(0.5, 0.3)), (x, y, w, h), polomer=40)
+        foto = None
+        foto_v_okne = True
+    elif bento and okno_videa:
+        info["okno"] = (x, y, w, h)
+        info["telefon"] = {"stred": (x + w // 2, y + h // 2), "sirka": round(min(w * 0.8, (h - 56) / 2.06)), "uhel": 0.0}
+    elif foto:
         y_od = max(0, horni // N - round(vyska * 0.20))
         y_do = max(y_od + 1, horni // N - 24)
         druh_f, img, box, u = kk.foto_na_slide(foto, sirka, vyska, y_od, y_do)

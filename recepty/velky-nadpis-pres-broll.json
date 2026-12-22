@@ -1,0 +1,24 @@
+{
+ "nazev": "Velký nadpis přes b-roll",
+ "slug": "velky-nadpis-pres-broll",
+ "prezdivky": ["je mi 36", "je-mi-36", "velky nadpis"],
+ "typ": "broll",
+ "verze": 1,
+ "kdy": "2026-12-22",
+ "popis": "Jeden klidný záběr bez řeči (8,3 s) a přes hrudník velký elegantní nadpis, pod ním dva řádky a malá závorka, která naskočí ve 2,3 s.",
+ "delka": 8.3,
+ "pohyb": "klidny",
+ "natoceni": "Telefon na stativu, záběr od hlavy po stehna nebo do pasu, 15 až 60 sekund. Nemluv, jen buď přirozeně: usměj se, upij kávu, uprav si vlasy nebo brýle, otoč hlavu. Vezmi si tmavší nebo barevné oblečení, bílé písmo na bílém tričku splývá. Studio samo vybere 8,3 s bez natahování ruky k telefonu.",
+ "hudba": {"nazev": "klidná písnička nebo původní zvuk, který se ti líbí", "poznamka": "ulož si ho na Instagramu a přidej ho při sdílení reelu"},
+ "texty": [
+  {"role": "velky", "nazev": "Velký nadpis", "popis": "krátké tvrzení o tobě, 2 až 4 slova.", "priklad": "Je mi 36"},
+  {"role": "podnadpis", "nazev": "Podnadpis", "popis": "o čem reel je, jedna věta; číslo piš číslicí.", "priklad": "Tady je 5 věcí, které jsem přestala dělat ve svém podnikání"},
+  {"role": "zavorka", "nazev": "Závorka (nepovinná)", "popis": "malá poznámka, naskočí ve 2,3 s.", "priklad": "(A možná bys s nimi měla přestat taky)"}
+ ],
+ "stred_y": 0.605,
+ "bloky": [
+  {"role": "velky", "povinny": true, "pismo": "BodoniModa-wght.ttf", "varianta": "osy:700,9", "sirka": 0.76, "max_velikost": 300, "max_radku": 1, "radek": 1.0, "barva": "#FFFFFF", "od": 0},
+  {"role": "podnadpis", "povinny": true, "pismo": "InstrumentSerif-Regular.ttf", "pomer": 0.3, "max_radku": 2, "max_sirka": 0.64, "radek": 1.04, "barva": "#FFFFFF", "mezera": 0.0, "od": 0},
+  {"role": "zavorka", "pismo": "InstrumentSerif-Regular.ttf", "pomer": 0.179, "max_radku": 1, "max_sirka": 0.8, "barva": "#FFFFFF", "mezera": 0.006, "od": 2.3}
+ ]
+}

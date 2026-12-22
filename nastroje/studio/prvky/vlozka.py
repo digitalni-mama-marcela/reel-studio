@@ -8,7 +8,8 @@ Spec v osa["prvky"]:
            po konci videa drží poslední snímek. Stejný rámeček, umístění i výřez jako u obrázku.
   nazev    volitelný text do pilulky pod obrázkem
   kapitola volitelné číslo kapitoly vlevo v pilulce (Playfair Display, růžová)
-  efekt    "pop" (zvětšení 0,9 -> 1,0 s náběhem průhlednosti) nebo "zleva" (vjezd 120 px); výstup vždy zmizení
+  efekt    "pop" (zvětšení 0,9 -> 1,0 s náběhem průhlednosti) nebo "zleva" (vjezd 120 px); výstup zmizení;
+           "shora": přiletí shora s dopadem a na konci vyjede nahoru (14. 12. 2026)
   sirka    volitelná šířka obrázku v px (výchozí 820); výška obrázku nejvýš 900 px
   stin     volitelně True/False (výchozí podle stylu: True)
   pilulka  volitelně "pod" (výchozí) nebo "nad" obrázkem
@@ -44,6 +45,8 @@ from ..nahrad import nahrad
 
 NASTUP_S = 0.30      # délka nástupu (pop nebo zleva)
 VYSTUP_S = 0.25      # délka zmizení
+SHORA_NASTUP_S = 0.45  # efekt "shora": přiletí shora a dopadne s malým odskokem (Marcela 14. 12. 2026, forma ze vzoru)
+SHORA_VYSTUP_S = 0.35  # a na konci vyjede zpátky nahoru (bez prolínání)
 MEZERA_OBLICEJ = 24  # kolik px musí zůstat mezi blokem a oknem obličeje
 OBRAZKOVE_PRIPONY = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEO_PRIPONY = {".mp4", ".mov"}
@@ -461,9 +464,10 @@ def stav(spec, t):
     t_rel, t_konec = t - spec["od"], spec["do"] - t
     if t_rel < 0 or t_konec <= 0:
         return None
-    if t_konec < VYSTUP_S:
+    shora = spec.get("efekt") == "shora"
+    if t_konec < (SHORA_VYSTUP_S if shora else VYSTUP_S):
         k = -(int(t_konec * FPS) + 1)
-    elif t_rel < NASTUP_S:
+    elif t_rel < (SHORA_NASTUP_S if shora else NASTUP_S):
         k = int(t_rel * FPS)
     else:
         k = "s"
@@ -576,6 +580,18 @@ def vykresli(spec, styl, k):
     if k == "s":
         return img, (x0, y0)
     alfa, mierka, dx = 1.0, 1.0, 0
+    if spec.get("efekt") == "shora" and isinstance(k, int):
+        # přiletí shora a dopadne (přestřelí asi o 6 % a usadí se), na konci vyjede nahoru se zrychlením
+        vzdal = y0 + img.height + 40
+        if k >= 0:
+            q = _clamp((k / FPS) / SHORA_NASTUP_S)
+            c1 = 1.70158
+            e = 1 + (c1 + 1) * (q - 1) ** 3 + c1 * (q - 1) ** 2      # ease-out-back
+            dy = int(-vzdal * (1 - e))
+        else:
+            q = _clamp(((-k - 1) / FPS) / SHORA_VYSTUP_S)               # 1 = ještě dole, 0 = pryč
+            dy = int(-vzdal * (1 - q) ** 2)
+        return img, (x0, y0 + dy)
     if isinstance(k, int) and k >= 0:
         p = _ease_out_cubic(_clamp((k / FPS) / NASTUP_S))
         alfa = p
