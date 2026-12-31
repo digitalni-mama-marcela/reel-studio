@@ -1,6 +1,6 @@
 ---
 name: novy-reel
-description: Z natočeného mluvícího videa udělá sestříhaný reel. Použij, když zákaznice řekne „nový reel“, „sestříhej mi video“, „udělej z toho reel“, „mám natočené video“ nebo přetáhne video do chatu. Provází ji po jedné otázce, všechno běží na jejím počítači.
+description: Z natočeného videa udělá sestříhaný reel, mluvící i bez řeči (b-roll s nadpisem podle receptu). Použij, když zákaznice řekne „nový reel“, „sestříhej mi video“, „udělej z toho reel“, „mám natočené video“, „reel bez mluvení“, „podle receptu“ nebo přetáhne video do chatu. Provází ji po jedné otázce, všechno běží na jejím počítači.
 ---
 
 # Nový reel
@@ -42,6 +42,31 @@ Ochranu Windows (Smart App Control, Defender, firewall) nikdy nevypínej ani nen
 Kdyby krok střihu skončil chybou o zablokovaném souboru („Application Control policy has blocked this file“, „Zásady řízení aplikací zablokovaly soubor“, „DLL load failed“), spusť `priprava` (ta zkusí starší verze knihoven a ffmpeg sama) a potom krok znovu. Nic nevypínej.
 Složka Reely je v nastavení zákaznice (`~/Reely`, pokud si při instalaci nevybrala jinou). Nikdy ne na Ploše,
 v Dokumentech, v iCloudu ani v OneDrive.
+
+## Reel podle receptu: video bez řeči s nadpisem (Marcela 22. 12. 2026)
+
+Recept je uložený tvar schváleného reelu: délka, jaký úsek videa vybrat, vrstvy nadpisu, písma, velikosti, kdy který
+řádek naskočí, PS v oválku, co natočit a jakou hudbu přidat. Je to nejrychlejší cesta: jeden příkaz, žádný přepis,
+hotové video asi za 10 sekund. Recepty dodává studio a s každou novou verzí jich přibývá; vlastní si může uložit i ona.
+
+1. Když zákaznice chce reel bez mluvení („jen pózuju“, „sedím u počítače“, „chci reel jako ten s velkým nadpisem“)
+   nebo řekne „podle receptu“, ukaž jí recepty: `STUDIO recept --seznam --reely "<Reely>"`. Každý popiš jednou větou
+   a zeptej se, který chce.
+2. `STUDIO recept --popis <zkratka> --reely "<Reely>"` vypíše, co natočit a jaké texty připravit. Řekni jí to
+   vlastními slovy (natočit aspoň 15 s, nemluvit, tmavší oblečení, když je nadpis bílý). Zeptej se na texty po jednom.
+3. Video dá do PODKLADY-SEM (krok `kopie` jako u mluvícího reelu). Pak jeden příkaz:
+   `STUDIO broll --reel "<složka>" --recept <zkratka> --nadpis "<velký> / <podnadpis> / <závorka>"` a u receptu s PS
+   ještě `--ps "<text>"`. Díly nadpisu odděluje lomítko, vlastní zalomení řádku svislá čára `|`.
+   Kontrolu videa udělá krok sám a video bez zvuku vezme (b-roll zvuk mít nemusí).
+4. Studio samo: vybere úsek bez střihu a bez natahování ruky k telefonu, převede čísla na číslice („pět“ → „5“),
+   přidá jemný stín, když bílé písmo stojí na světlém oblečení, a navrhne obal (`reel-N-obal.jpg`: obličej, otevřené
+   oči, ostrý snímek). Výpis ℹ️ řádků jí převyprávěj jednou větou.
+5. Barva písma: když text splývá nebo chce „víc vidět“, nabídni `--barva z-videa` (studio vezme barvu, která k videu
+   ladí a vystoupí, třeba modrou z hrnku) nebo vlastní kód `--barva "#1F3E96"`. Barvy videa se nikdy nemění.
+6. Jiný úsek: `--od <sekunda>`. Čísla slovy: `--slovy`. Hudbu přidá ona v Instagramu při sdílení (název je v receptu).
+7. Když je spokojená a reel vznikl podle předlohy nebo s jejími úpravami, nabídni uložení:
+   `STUDIO recept --uloz --reel "<složka>" --nazev "<název>" --natoceni "<co natočit>" --hudba "<písnička>"`.
+   Příště stačí `--recept <zkratka>`.
 
 ## Čekání vždy předem (stejné pravidlo jako v instalaci)
 Zákaznice nesmí mít pocit, že se nic neděje. Před každým krokem, který trvá déle než minutu, jí řekni jednou krátkou

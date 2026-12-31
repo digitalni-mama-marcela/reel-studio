@@ -4,6 +4,7 @@ do zvuku reelu. NÁVRH 19. 10. 2026 (Marcela: zvukový efekt u velkého slova).
 osa["zvuky"] = [{"typ": "whoosh" | "klik" | "trpyt" | "vystrel" | "pink" | "pusa" | "cvak" | "bzuk", "cas": sekundy ve výstupu, "db": -18 (volitelně)}]
 trpyt, vystrel, pink a pusa: hravý nadpis (29. 10. 2026), rozepsání rukama, hod nad hlavu, cvrnknutí prstem, pusa.
 cvak a bzuk: vypínač a plakát (29. 10. 2026), přepnutí vypínače a rozsvícení plakátu jako zářivky.
+mys: klik myši u složek (14. 12. 2026).
 stopky: rychlé tikání běžícího počítadla času, délka přes "param": {"delka": s} (3. 11. 2026).
 """
 import wave
@@ -205,8 +206,22 @@ def stopky(delka=2.6, sr=SR, krok=0.04):
     return out / (np.max(np.abs(out)) + 1e-9)
 
 
+def mys(delka=0.1, sr=SR):
+    """Klik myši (složky, 14. 12. 2026): stisk a puštění tlačítka 55 ms po sobě, krátké a vysoké, bez basu."""
+    n = int(delka * sr)
+    rng = np.random.default_rng(53)
+    out = np.zeros(n)
+    for zpozdeni, sila, f in ((0.0, 1.0, 3200.0), (0.055, 0.55, 2600.0)):
+        i0 = int(zpozdeni * sr)
+        t = np.arange(n - i0) / sr
+        sum_ = rng.standard_normal(n - i0)
+        vysoky = sum_ - np.convolve(sum_, np.ones(4) / 4, mode="same")
+        out[i0:] += sila * (vysoky * np.exp(-t / 0.0015) + 0.5 * np.sin(2 * np.pi * f * t) * np.exp(-t / 0.004))
+    return out / (np.max(np.abs(out)) + 1e-9)
+
+
 ZVUKY = {"stopky": stopky, "nuzky": nuzky, "whoosh": whoosh, "klik": klik, "trpyt": trpyt, "vystrel": vystrel, "pink": pink, "pusa": pusa,
-         "klavesa": klavesa, "cink": cink, "cvak": cvak, "bzuk": bzuk}
+         "klavesa": klavesa, "cink": cink, "cvak": cvak, "bzuk": bzuk, "mys": mys}
 
 
 ZVUKY_KNIHOVNY = ("klavesa", "cink", "whoosh", "klik")   # zvuky, které si zákaznice vybírá v knihovně stylů

@@ -337,6 +337,8 @@ def citelna_podoba(scenar, klicove_slovo=None):
         v = sl.get("video")
         if isinstance(v, dict):
             co = "telefon, ve kterém hraje reel" if v.get("druh") == "telefon" else "kousek reelu"
+            if v.get("soubor"):
+                co = "kousek videa %s" % Path(str(v["soubor"])).name
             radky.append("  Video: %s (%s–%s)" % (co, _cas(float(v.get("od") or 0)),
                                                    _cas(float(v["do"])) if v.get("do") is not None else "konec věty"))
         if sl.get("obrazek") and not (sl.get("foto") or sl.get("obrazek_soubor") or v):

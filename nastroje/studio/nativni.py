@@ -34,6 +34,7 @@ def _kaskada_z_pameti(cv2, soubor):
 
 def _kaskada_z_kopie(cv2, soubor):
     """Poslední záchrana: soubor se zkopíruje do složky bez diakritiky (veřejná složka Windows) a načte odtud."""
+    nazev = Path(soubor).name
     kandidati = [os.environ.get("PUBLIC"), os.environ.get("ProgramData"),
                  (os.environ.get("SystemDrive") or "C:") + os.sep, tempfile.gettempdir()]
     for zaklad in kandidati:
@@ -44,7 +45,7 @@ def _kaskada_z_kopie(cv2, soubor):
         except OSError:
             continue
         try:
-            kopie = os.path.join(slozka, NAZEV_KASKADY)
+            kopie = os.path.join(slozka, nazev)
             shutil.copyfile(str(soubor), kopie)
             k = cv2.CascadeClassifier(kopie)
             if not k.empty():
@@ -56,14 +57,15 @@ def _kaskada_z_kopie(cv2, soubor):
     return None
 
 
-def kaskada_obliceje():
+def kaskada_obliceje(nazev=NAZEV_KASKADY):
     """Kaskáda pro hledání obličeje (OpenCV Haar), načtená i tehdy, když je cesta k ní s diakritikou.
+    nazev = jiná kaskáda z OpenCV, třeba „haarcascade_eye.xml“ (otevřené oči u návrhu obalu, 22. 12. 2026).
 
     Nejdřív obyčejně přes cestu (tak to funguje všude, kde je cesta v pořádku), pak z obsahu souboru, nakonec přes kopii
     v cestě bez diakritiky. Když nejde nic, spadne srozumitelně a hned, ne až při hledání (cv2.error "!empty()").
     """
     import cv2
-    soubor = Path(cv2.data.haarcascades) / NAZEV_KASKADY
+    soubor = Path(cv2.data.haarcascades) / nazev
     k = cv2.CascadeClassifier(str(soubor))
     if not k.empty():
         return k

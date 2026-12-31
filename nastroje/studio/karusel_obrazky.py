@@ -169,7 +169,7 @@ def otevri(cesta):
 def najdi_obliceje(obraz):
     """Obličeje na fotce (obrázek PIL RGB) jako seznam (x, y, w, h) v pixelech fotky, největší první.
     Stejná kaskáda a nastavení jako poloha.py, obrázek se předává knihovně jako pole (cesty s diakritikou, nativni.py).
-    Drží se jen obličeje aspoň v polovině velikosti největšího (méně omylů na vzorech v pozadí)."""
+    Drží se jen obličeje aspoň v 60 % velikosti největšího (méně omylů na vzorech v pozadí)."""
     import cv2
     import numpy as np
 
@@ -184,7 +184,8 @@ def najdi_obliceje(obraz):
     boxy = sorted(([float(v) / m for v in b] for b in nalez), key=lambda b: -b[2] * b[3])
     if not boxy:
         return []
-    return [tuple(int(round(v)) for v in b) for b in boxy if b[2] >= 0.5 * boxy[0][2]]
+    # Aspoň 60 % největšího: potisk trička nebo ruka u pusy vychází kolem 55 % (fotka Marcely 5. 12. 2026).
+    return [tuple(int(round(v)) for v in b) for b in boxy if b[2] >= 0.6 * boxy[0][2]]
 
 
 def zmer_kvalitu(obraz):

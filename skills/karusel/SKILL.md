@@ -148,6 +148,8 @@ doplňují, co dělat uvnitř kroku; pokračuj vždy dalším krokem tady.
 - `obrazek_soubor`: screenshot z kroku obrazky; `obrazek_uprava`: karta | naklon | polaroid | okno | telefon (jen na přání).
 - `video`: `{"druh": "uryvek" | "telefon", "od": s, "do": s, "zvuk": true}`, časy v hotovém reelu. Úryvek hraje v okně nad
   textem, telefon s reelem stojí nad textem. Bez `do` skončí na konci věty, nejvýš za 60 s.
+  Ukázka „před a po“: `"soubor": "PODKLADY-SEM/<surové video>.mp4"` (nebo celá cesta k jinému videu) a `od`, `do`
+  v sekundách toho souboru, bez zarovnání na věty (bez `do` 15 s). Štítek slidu „Před“, další slide stejné místo v hotovém reelu.
 - Poslední slide (`vyzva`): klíčové slovo patří do `pod` („Napiš mi do komentáře SABLONA…“), ne do nadpisu; některé
   vzhledy ho navíc ukážou velké samy.
 - `klicove_slovo`: stejné jako v reelu (krok text ho vypíše). Bez výzvy v reelu se jí zeptej, co mají lidé udělat.

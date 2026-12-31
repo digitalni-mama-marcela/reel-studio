@@ -107,8 +107,9 @@ def precti(cesta):
     return info
 
 
-def posud(info):
-    """Vyhodnotí údaje. Vrátí (zelená?, seznam zpráv (stav, text), potřeba_pripravit, co udělat při červené)."""
+def posud(info, bez_zvuku=False):
+    """Vyhodnotí údaje. Vrátí (zelená?, seznam zpráv (stav, text), potřeba_pripravit, co udělat při červené).
+    bez_zvuku=True: b-roll (video bez řeči) zvukovou stopu mít nemusí (22. 12. 2026, videa Marcely bez zvuku)."""
     v = info["video"]
     zpravy = []
     if not v:
@@ -116,9 +117,9 @@ def posud(info):
     if info["delka_s"] < MIN_DELKA_S:
         return False, [("cervena", "Video je kratší než %d s (%.1f s)." % (MIN_DELKA_S, info["delka_s"]))], False, \
             "Nahraj celé natočené video."
-    if not info["zvuk"]:
+    if not info["zvuk"] and not bez_zvuku:
         return False, [("cervena", "Video nemá zvukovou stopu, není co přepsat.")], False, \
-            "Zkontroluj, že je v telefonu zapnutý mikrofon, a natoč znovu."
+            "Zkontroluj, že je v telefonu zapnutý mikrofon, a natoč znovu. (Video bez řeči na b-roll: STUDIO broll ho vezme i bez zvuku.)"
     pripravit = False
     if v["hdr"]:
         if not umi_hdr():
@@ -126,9 +127,9 @@ def posud(info):
                 False, ("Spusť přípravu studia (STUDIO priprava): stáhne ffmpeg, který HDR převést umí. Pak tenhle krok znovu.")
         zpravy.append(("info", "Video je v HDR (barvy z iPhonu). Převedu ho na běžné barvy, originál zůstane, jak je."))
         pripravit = True
-    zpravy.append(("ok", "%s, %dx%d, %.2f snímků/s, %s, zvuk %s %d Hz." % (
+    zpravy.append(("ok", "%s, %dx%d, %.2f snímků/s, %s, %s." % (
         v["kodek"].upper(), v["sirka"], v["vyska"], v["fps_prumer"] or v["fps"], "na výšku" if v["na_vysku"] else "NA ŠÍŘKU",
-        info["zvuk"]["kodek"], info["zvuk"]["vzorkovani"])))
+        ("zvuk %s %d Hz" % (info["zvuk"]["kodek"], info["zvuk"]["vzorkovani"])) if info["zvuk"] else "bez zvuku (b-roll, nevadí)")))
     if not v["na_vysku"]:
         zpravy.append(("info", "Video je na šířku. Reel bude 1080x1920, okraje se oříznou (osoba uprostřed)."))
     if v["promenna_snimkovost"]:
@@ -170,7 +171,7 @@ def priprav_kopii(zdroj, cil, info, log=None):
     return True, ""
 
 
-def kontrola(cesta, pracovni=None, pripravit_kdyz_treba=True):
+def kontrola(cesta, pracovni=None, pripravit_kdyz_treba=True, bez_zvuku=False):
     """Celý krok. Vrátí (zelená?, zpráva, co udělat, slovník s údaji včetně cesty k videu pro další kroky)."""
     cesta = Path(cesta)
     try:
@@ -178,7 +179,7 @@ def kontrola(cesta, pracovni=None, pripravit_kdyz_treba=True):
     except (subprocess.CalledProcessError, OSError, ValueError) as e:
         return False, "Video %s nejde přečíst." % cesta.name, \
             "Zkontroluj, že je soubor celý stažený, a zkus to znovu. (%s)" % str(e)[:120], {}
-    ok, zpravy, pripravit, udelej = posud(info)
+    ok, zpravy, pripravit, udelej = posud(info, bez_zvuku)
     info["hodnoceni"] = [{"stav": s, "text": t} for s, t in zpravy]
     info["pouzit"] = str(cesta)
     info["pripravena_kopie"] = None

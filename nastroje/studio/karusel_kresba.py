@@ -809,20 +809,37 @@ def video_slide(reel):
 
     def kresli(slide, jpg, info, vystup):
         v = slide["video"]
-        if not mp4:
+        zdroj = mp4
+        if v.get("soubor"):
+            # Jiné video než hotový reel (třeba surový záznam „před“ nebo jiná verze reelu). Cesta celá, nebo vůči
+            # složce reelu. Časy jsou v tom souboru, bez zarovnání na věty (věty platí jen pro hotový reel).
+            zdroj = Path(str(v["soubor"])).expanduser()
+            if not zdroj.is_absolute():
+                zdroj = reel / zdroj
+            if not zdroj.is_file():
+                return False, "video %s se nenašlo, slide zůstal jako obrázek" % zdroj.name
+            try:
+                od = float(v.get("od") or 0)
+                do = float(v["do"]) if v.get("do") is not None else od + 15.0
+            except (TypeError, ValueError):
+                return False, "čas videa nerozumím (od, do v sekundách), slide zůstal jako obrázek"
+            if do <= od:
+                return False, "konec videa je před začátkem, slide zůstal jako obrázek"
+        elif not mp4:
             return False, "reel ještě není vyrenderovaný (VYSTUP/reel-<n>.mp4), slide zůstal jako obrázek"
-        try:
-            od = kv.zacatek_na_vete(vety, float(v.get("od") or 0)) if vety else float(v.get("od") or 0)
-            do = float(v["do"]) if v.get("do") is not None else kv.konec_na_vete(vety, od)
-        except (TypeError, ValueError):
-            return False, "čas videa nerozumím (od, do v sekundách), slide zůstal jako obrázek"
+        else:
+            try:
+                od = kv.zacatek_na_vete(vety, float(v.get("od") or 0)) if vety else float(v.get("od") or 0)
+                do = float(v["do"]) if v.get("do") is not None else kv.konec_na_vete(vety, od)
+            except (TypeError, ValueError):
+                return False, "čas videa nerozumím (od, do v sekundách), slide zůstal jako obrázek"
         do = min(do, od + kv.NEJDELSI_VIDEO_S)
         if v.get("druh") == "telefon":
             t = info["telefon"]
-            vys = kv.video_telefon(str(mp4), od, do, str(jpg), t["stred"], t["sirka"], kv.UHEL, str(vystup),
+            vys = kv.video_telefon(str(zdroj), od, do, str(jpg), t["stred"], t["sirka"], t.get("uhel", kv.UHEL), str(vystup),
                                    zvuk=v.get("zvuk", True))
         else:
-            vys = kv.video_uryvek(str(mp4), od, do, str(jpg), info["okno"], str(vystup), polomer=36,
+            vys = kv.video_uryvek(str(zdroj), od, do, str(jpg), info["okno"], str(vystup), polomer=36,
                                   zvuk=v.get("zvuk", True))
         if not vys.get("ok"):
             return False, vys.get("zprava") or "video se nepovedlo, slide zůstal jako obrázek"
